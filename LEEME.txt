@@ -1,0 +1,16 @@
+CANALCALC para Android (PWA, funciona sin internet)
+
+OPCION A (rapida, sin subir nada):
+ 1. Pasa CanalCalc_Android.zip al celular y descomprime.
+ 2. Abre index.html con Chrome. Funciona completo (guardar, abrir, Excel, PDF).
+   (Sin servidor no se puede "instalar" como app: para eso usa la opcion B.)
+
+OPCION B (app instalada con icono):
+ 1. Sube los archivos del zip a un hosting gratis (Netlify Drop: app.netlify.com/drop, o GitHub Pages).
+ 2. Abre el enlace en Chrome del celular -> menu (3 puntos) -> "Instalar aplicacion".
+ 3. Queda con icono y funciona sin internet.
+
+OPCION C (APK real):
+ Con el enlace de la opcion B entra a pwabuilder.com -> Package for stores -> Android -> descarga el APK/AAB e instalalo.
+
+Los proyectos .json son compatibles con la version de escritorio.

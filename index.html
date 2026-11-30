@@ -1,0 +1,815 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f5c6e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>CanalCalc</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>:root{--bg:#f3f6f7;--card:#fff;--ink:#18262b;--mut:#5d7078;--line:#d5dee1;--teal:#0f5c6e;--teal2:#16808f;--soft:#e6f1f3;--ok:#1d7a46;--bad:#b3261e;--warn:#b45f06;--inp:#fffdf2}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1a1d;--card:#16252a;--ink:#e4eef0;--mut:#8fa5ab;--line:#2a3d43;--soft:#1a3238;--inp:#1f3138;--teal:#2a98ab;--teal2:#3fb3c6;--warn:#f0a050}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+header{position:sticky;top:0;z-index:20;background:var(--teal);color:#fff;padding:10px 14px;display:flex;align-items:center;gap:10px;padding-top:max(10px,env(safe-area-inset-top))}
+header h1{font-size:18px;margin:0}header small{opacity:.8;font-size:12px;display:block}
+main{padding:10px 10px 90px;max-width:900px;margin:0 auto}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:30;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;color:var(--mut);padding:8px 2px 7px;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button .i{font-size:20px;line-height:1}
+nav button.on{color:var(--teal);font-weight:700;background:var(--soft)}
+section.tab{display:none}section.tab.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.card h2{font-size:14px;margin:0 0 8px;color:var(--teal);text-transform:uppercase;letter-spacing:.03em}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid.c3{grid-template-columns:1fr 1fr 1fr}
+.f{display:flex;flex-direction:column;gap:2px;min-width:0}
+.f label{font-size:12px;color:var(--mut)}
+input,select,button.b{font:inherit;color:var(--ink)}
+input,select{width:100%;min-height:42px;border:1px solid var(--line);border-radius:8px;padding:6px 9px;background:var(--inp)}
+input[readonly]{background:var(--soft);font-weight:600}
+input:focus,select:focus{outline:2px solid var(--teal2);border-color:var(--teal2)}
+button.b{border:1px solid var(--teal);background:var(--teal);color:#fff;border-radius:8px;min-height:42px;padding:6px 14px;font-weight:600}
+button.b.o{background:none;color:var(--teal)}button.b.s{min-height:34px;padding:3px 10px;font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.warn{color:var(--warn);font-size:13px;margin:4px 0}
+.chips{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.chip{background:var(--soft);border-radius:8px;padding:6px 8px}.chip b{display:block;font-size:11px;color:var(--mut)}.chip span{font-weight:700;font-size:14px}
+.tw{overflow:auto;max-height:55vh;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:5px 7px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:right}
+th{position:sticky;top:0;background:var(--teal);color:#fff;font-weight:600}
+td:first-child,th:first-child{text-align:left}
+tr:nth-child(even) td{background:var(--soft)}
+.pis td input{min-height:36px;padding:3px 5px;text-align:center}
+.pis td{padding:3px 4px;text-align:center}
+.dir{display:inline-block;border-radius:6px;padding:2px 8px;font-weight:700;font-size:12px;color:#fff}
+.dir.D{background:#1f6fb2}.dir.I{background:#c0392b}
+#gwrap{position:relative;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+#gwrap canvas{display:block;width:100%;touch-action:none}
+#gwrap.full{position:fixed;inset:0;z-index:50;border-radius:0}
+#gtools{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+#gtools label{display:flex;align-items:center;gap:6px;font-size:13px;padding:4px 8px;border:1px solid var(--line);border-radius:20px;background:var(--card)}
+#gtools input{width:auto;min-height:0}
+.zb{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px}
+.zb button{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.95);color:#0f5c6e;font-size:20px;font-weight:700}
+.zlbl{position:absolute;left:8px;bottom:8px;background:rgba(255,255,255,.9);color:#0f5c6e;border-radius:12px;padding:2px 8px;font-size:12px}
+.leg{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:13px}
+.leg div{display:flex;justify-content:space-between;border-bottom:1px dashed var(--line);padding:2px 0}
+.leg i{display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:2px}
+#toast{position:fixed;left:50%;bottom:78px;transform:translateX(-50%);background:#18262b;color:#fff;padding:8px 14px;border-radius:20px;font-size:13px;z-index:60;opacity:0;transition:opacity .25s;pointer-events:none}
+#toast.on{opacity:1}
+#reporte{display:none}
+@media print{
+  body>*:not(#reporte){display:none!important}
+  #reporte{display:block;color:#000;background:#fff;font:11px/1.35 Arial,sans-serif}
+  #reporte h1{font-size:16px;margin:0 0 4px;color:#0f5c6e}#reporte h2{font-size:13px;margin:12px 0 4px;color:#0f5c6e}
+  #reporte table{font-size:10px}#reporte th{background:#0f5c6e!important;color:#fff!important;position:static;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #reporte td{padding:3px 5px}#reporte tr:nth-child(even) td{background:#eef4f5!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #reporte .pb{page-break-before:always}@page{size:A4;margin:12mm}
+}
+</style>
+</head>
+<body>
+<header><div><h1>CanalCalc</h1><small>Plantillado de canales · Replanteo de curvas (método PI)</small></div></header>
+<main>
+<section class="tab on" id="t-canal"></section>
+<section class="tab" id="t-curvas"></section>
+<section class="tab" id="t-grafico"></section>
+<section class="tab" id="t-proy"></section>
+</main>
+<nav id="nav">
+  <button data-t="canal" class="on"><span class="i">📐</span>Canal</button>
+  <button data-t="curvas"><span class="i">🧮</span>Curvas</button>
+  <button data-t="grafico"><span class="i">📈</span>Gráfico</button>
+  <button data-t="proy"><span class="i">📁</span>Proyecto</button>
+</nav>
+<div id="toast"></div>
+<div id="reporte"></div>
+<script>/* CanalCalc - motor de cálculo (port de las fórmulas del Excel R.CURVAS_Y_PLANTILLADO V 5.1) */
+(function (root) {
+"use strict";
+const EPS_ANGULO = 0.0001;
+const SECCIONES = ["TRAPEZOIDAL", "RECTANGULAR", "TRIANGULAR", "CIRCULAR", "SEMICIRCULAR", "PARABÓLICO"];
+const DIRECCIONES = ["Ambos", "Derecha", "Izquierda"];
+const CONV_ANGULO = ["Excel: g ≤ 180° = derecha", "Teodolito: g > 180° = derecha"];
+
+function num(x) {
+  if (x === null || x === undefined || x === "") return null;
+  if (typeof x === "number") return isFinite(x) ? x : null;
+  const v = parseFloat(String(x).trim().replace(",", "."));
+  return isFinite(v) && /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(String(x).trim().replace(",", ".")) ? v : null;
+}
+function trunc(x, dec) {
+  dec = dec || 0; const f = Math.pow(10, dec); let y = x * f;
+  y += y >= 0 ? 1e-9 : -1e-9; return Math.trunc(y) / f;
+}
+const sec = (x) => 1 / Math.cos(x);
+const rad = (d) => d * Math.PI / 180;
+const deg = (r) => r * 180 / Math.PI;
+const dmsADecimal = (g, m, s) => g + (m || 0) / 60 + (s || 0) / 3600;
+const round9 = (x) => Math.round(x * 1e9) / 1e9;
+function formatoProgresiva(x) {
+  const v = Math.round(x * 1000) / 1000;
+  const km = Math.floor(v / 1000);
+  const resto = v - km * 1000;
+  return km + "+" + resto.toFixed(3).padStart(7, "0");
+}
+function redondeoExcel(x) { return x >= 0 ? Math.floor(x + 0.5) : -Math.floor(-x + 0.5); }
+function textoDms(g, m, s) {
+  let sr = redondeoExcel(s);
+  if (sr >= 60) { sr -= 60; m += 1; }
+  if (m >= 60) { m -= 60; g += 1; }
+  return g + " ° " + m + " ' " + sr + ' "';
+}
+
+function calcPendiente(p) {
+  const d = p.pendiente || {};
+  const ci = num(d.cota_inicial), cf = num(d.cota_final), dist = num(d.distancia);
+  const out = { sentido: "", pendiente: null };
+  if (ci === null || cf === null) return out;
+  out.sentido = ci < cf ? "+" : ci > cf ? "-" : "No Sentido";
+  if (dist) out.pendiente = Math.abs((ci - cf) / dist);
+  return out;
+}
+function cotaBm(p, nombre) {
+  if (!nombre) return null;
+  for (const b of (p.bms || [])) if (String(b.punto || "").trim() === String(nombre).trim()) return num(b.cota);
+  return null;
+}
+function generarProgresivas(ini, fin, cada, maxFilas) {
+  maxFilas = maxFilas || 20000;
+  if (cada <= 0) throw new Error("'PLAN. A CADA' debe ser mayor que 0");
+  if (fin < ini) throw new Error("La progresiva final debe ser mayor o igual a la inicial");
+  const prog = [round9(ini)];
+  let sig = Math.ceil(round9(ini / cada)) * cada;
+  if (sig <= ini + 1e-9) sig = ini + cada;
+  let cur = Math.min(sig, fin);
+  for (;;) {
+    if (cur > prog[prog.length - 1] + 1e-9) prog.push(round9(cur));
+    if (cur >= fin - 1e-9 || prog.length >= maxFilas) break;
+    cur = Math.min(cur + cada, fin);
+  }
+  return prog;
+}
+function calcPlantillado(p) {
+  const d = p.plantillado || {};
+  const pendiente = num(d.pendiente), rasante0 = num(d.cota_rasante), h = num(d.h_canal), cada = num(d.cada);
+  const ini = num(d.prog_ini), fin = num(d.prog_fin), lectura = num(d.lectura_atras);
+  const bm = cotaBm(p, d.bm_sel);
+  const out = { bm_cota: bm, hi: null, filas: [], avisos: [] };
+  if (bm !== null && lectura !== null) out.hi = bm + lectura;
+  else out.avisos.push("Elija el BM y escriba la LECTURA ATRÁS para obtener las lecturas de mira.");
+  if ([pendiente, rasante0, ini, fin, cada].some((v) => v === null)) {
+    out.avisos.push("Complete pendiente, cota rasante, progresivas y 'plan. a cada' para generar la tabla.");
+    return out;
+  }
+  let progs;
+  try { progs = generarProgresivas(ini, fin, cada); } catch (e) { out.avisos.push(e.message); return out; }
+  const hi = out.hi; let ras = rasante0, prev = progs[0];
+  progs.forEach((g, i) => {
+    if (i > 0) ras = ras - (g - prev) * pendiente;
+    prev = g;
+    const plat = h !== null ? ras + h : null;
+    const lR = hi !== null ? hi - ras : null;
+    const lP = hi !== null && plat !== null ? hi - plat : null;
+    out.filas.push({ progresiva: g, texto: formatoProgresiva(g), s: pendiente, h_canal: h, c_rasante: ras,
+      c_plataforma: plat, l_rasante: lR, l_plataforma: lP, check: lR !== null ? "BIEN" : null });
+  });
+  return out;
+}
+function listaPis(p) {
+  const c = p.curvas || {}; const res = [];
+  const inv = c.convencion === CONV_ANGULO[1];
+  (c.pis || []).forEach((pi, i) => {
+    const g = num(pi.g), m = num(pi.m), s = num(pi.s);
+    if (g === null) return;
+    const y = dmsADecimal(g, m || 0, s || 0);
+    const d = g <= 180 ? "D" : "I";
+    res.push({ etiqueta: "PI - " + (i + 1), g: g, m: m || 0, s: s || 0, decimal: y, sentido: inv ? (d === "D" ? "I" : "D") : d });
+  });
+  return res;
+}
+function deflexion(y) {
+  const delta = y <= 180 ? 180 - y : y - 180;
+  const g = Math.trunc(delta + 1e-12);
+  const m = Math.trunc((delta - g) * 60 + EPS_ANGULO);
+  const s = ((delta - g) * 60 - m) * 60;
+  return { g: g, m: m, s: s, decimal: dmsADecimal(g, m, s) };
+}
+function estacaAngulos(L) {
+  const z = Math.trunc(L);
+  const aa = Math.trunc((L - z) * 60 + EPS_ANGULO);
+  const ab = Math.trunc((((L - z) * 60) - aa) * 60 + EPS_ANGULO);
+  const ac = z + aa / 60 + ab / 3600;
+  const ae = 360 - ac, af = Math.trunc(ae);
+  const ag = Math.trunc((ae - af) * 60 + EPS_ANGULO);
+  const ah = (((ae - af) * 60) - ag) * 60;
+  return { der: textoDms(z, aa, ab), izq: textoDms(af, ag, ah), der_dec: ac };
+}
+function calcCurva(p) {
+  const c = p.curvas || {};
+  const out = { pis: listaPis(p), avisos: [], elementos: null, estacas: [] };
+  const sel = out.pis.find((x) => x.etiqueta === c.pi_sel);
+  if (!sel) { out.avisos.push("Seleccione un PI para calcular los elementos de curva."); return out; }
+  out.pi_elegido = sel;
+  const dfl = deflexion(sel.decimal); out.deflexion = dfl;
+  const delta = dfl.decimal, mitad = rad(delta / 2);
+  const externa = num(c.externa);
+  out.radio_segun_externa = externa && Math.cos(mitad) ? externa / (sec(mitad) - 1) : null;
+  const R = num(c.radio), piProg = num(c.pi_prog);
+  if (R === null || piProg === null) { out.avisos.push("Ingrese la progresiva del PI y el radio."); return out; }
+  const T = trunc(R * Math.tan(mitad), 5);
+  const LC = 2 * R * Math.sin(mitad), L = 2 * Math.PI * R * (delta / 360);
+  const E = R * (sec(mitad) - 1), M = R * (1 - Math.cos(mitad));
+  const PC = piProg - T, PT = PC + L;
+  out.elementos = { T, LC, L, E, M, PC, PT, pi_texto: formatoProgresiva(piProg), PC_texto: formatoProgresiva(PC),
+    PT_texto: formatoProgresiva(PT), delta_decimal: delta, radio: R, pi_prog: piProg };
+  let n = c.n_estacas; n = num(n) ? Math.trunc(num(n)) : null;
+  if (!n || n < 1) { out.avisos.push("Indique el N° de estacas para el replanteo de la curva."); return out; }
+  const direccion = c.direccion || "Derecha", sep = L / n;
+  const pl = p.plantillado || {};
+  const pend = num(pl.pendiente) || 0;
+  const hi = calcPlantillado(p).hi, progCota = num(c.prog_cota);
+  let cotaProg = null;
+  if (progCota !== null) {
+    const r0 = num(pl.cota_rasante), ini = num(pl.prog_ini);
+    if (r0 !== null && ini !== null) cotaProg = r0 - (progCota - ini) * pend;
+  }
+  let cota = null;
+  if (cotaProg !== null) cota = cotaProg - ((PC - progCota) * pend);
+  const ests = [];
+  for (let i = 0; i <= n; i++) {
+    const j = i * sep; let dist, ang, etq;
+    if (i === 0) { dist = T; ang = 0; etq = "PC"; }
+    else {
+      const w = j * 180 / (2 * Math.PI * R);
+      const x = 2 * R * Math.sin(rad(w));
+      dist = Math.sqrt(T * T + x * x - 2 * T * x * Math.cos(rad(w)));
+      const arg = (T * T + dist * dist - x * x) / (2 * T * dist);
+      ang = deg(Math.acos(Math.max(-1, Math.min(1, arg))));
+      etq = i;
+      cota = cota !== null ? cota - (j - ests[ests.length - 1].l) * pend : null;
+    }
+    const at = estacaAngulos(ang);
+    const esPt = i > 0 && Math.abs(j - L) <= 1e-12 + 1e-12 * Math.abs(L);
+    ests.push({ estaca: etq, l: j, distancia: dist, grados: ang,
+      g_derecho: i === 0 || direccion !== "Izquierda" ? at.der : "",
+      g_izquierdo: i === 0 || direccion !== "Derecha" ? at.izq : "",
+      cota: cota, lectura: hi !== null && cota !== null ? hi - cota : null,
+      punto: i === 0 ? "PC - " + formatoProgresiva(PC) : (esPt ? "PT - " + formatoProgresiva(PT) : ""),
+      check: i > 0 ? (Math.abs(at.der_dec - sel.decimal) < 1e-12 ? "✓" : " ") : " " });
+  }
+  out.estacas = ests; out.separacion = sep; out.cota_pc = ests[0].cota;
+  out.progresiva_cota = progCota; out.cota_progresiva = cotaProg;
+  return out;
+}
+function calcularTodo(p) { return { pendiente: calcPendiente(p), plantillado: calcPlantillado(p), curva: calcCurva(p) }; }
+function ladoDe(p, cv) {
+  const dr = (p.curvas || {}).direccion;
+  if (dr === "Izquierda") return "I";
+  if (dr === "Derecha") return "D";
+  return cv && cv.pi_elegido ? cv.pi_elegido.sentido : "D";
+}
+function proyectoVacio() {
+  const pis = []; for (let i = 0; i < 5; i++) pis.push({ g: null, m: null, s: null });
+  const bms = []; for (let i = 1; i <= 5; i++) bms.push({ punto: "bm" + i, cota: null });
+  return {
+    meta: { proyecto: "", fecha: "", ubicacion: "", datum: "WGS-84", zona: "19L", orografia: "", cliente: "", aa: "", seccion: "RECTANGULAR", tramo: "I" },
+    pendiente: { cota_inicial: null, cota_final: null, distancia: null },
+    bms: bms,
+    plantillado: { bm_sel: "", lectura_atras: null, pendiente: null, cota_rasante: null, h_canal: null, cada: 10, prog_ini: null, prog_fin: null },
+    curvas: { pis: pis, pi_sel: "", pi_prog: null, radio: null, externa: null, n_estacas: null, direccion: "Ambos", prog_cota: null, convencion: CONV_ANGULO[0] }
+  };
+}
+function mezclar(base, extra) {
+  if (Array.isArray(extra)) return extra.slice();
+  if (extra && typeof extra === "object") {
+    const o = Object.assign({}, base);
+    for (const k of Object.keys(extra)) o[k] = base && typeof base[k] === "object" && !Array.isArray(base[k]) && base[k] !== null ? mezclar(base[k], extra[k]) : extra[k];
+    return o;
+  }
+  return extra;
+}
+const api = { num, trunc, formatoProgresiva, calcPendiente, calcPlantillado, calcCurva, calcularTodo, listaPis, deflexion, ladoDe,
+  proyectoVacio, mezclar, SECCIONES, DIRECCIONES, CONV_ANGULO, generarProgresivas, rad, deg };
+if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Engine = api;
+})(typeof self !== "undefined" ? self : this);
+
+/* CanalCalc - gráfico de la curva a escala (canvas y SVG) */
+(function (root) {
+"use strict";
+const COL = { tan: "#18262B", curva: "#0F5C6E", T: "#1F6FB2", LC: "#7B3FA0", E: "#D62728", M: "#E07B00", D: "#2CA02C", R: "#8A8F94", est: "#B8860B", pt: "#0F5C6E" };
+
+function geometriaCurva(cv, lado) {
+  const e = cv && cv.elementos, sel = cv && cv.pi_elegido;
+  if (!e || !sel) return null;
+  const R = e.radio, dd = e.delta_decimal;
+  if (!R || R <= 0 || !(dd > 0 && dd < 180)) return null;
+  const a = (dd / 2) * Math.PI / 180;
+  const sgn = (lado || sel.sentido) === "D" ? 1 : -1;
+  const LC = 2 * R * Math.sin(a), T = R * Math.tan(a), h = T * Math.sin(a);
+  const O = [LC / 2, -R * Math.cos(a)];
+  const P = (x, y) => [x, sgn * y];
+  const enArco = (s) => { const phi = Math.PI / 2 + a - s / R; return P(O[0] + R * Math.cos(phi), O[1] + R * Math.sin(phi)); };
+  const L = R * 2 * a, arco = [];
+  for (let i = 0; i <= 80; i++) arco.push(enArco(L * i / 80));
+  const estacas = (cv.estacas || []).map((s) => [s.estaca, enArco(s.l), s.l]);
+  return { R, delta: dd, a, sgn, LC, T, L, E: e.E, M: e.M, PC: P(0, 0), PT: P(LC, 0), PI: P(LC / 2, h), Pm: P(LC / 2, R * (1 - Math.cos(a))),
+    Pc: P(LC / 2, 0), O: P(O[0], O[1]), arco, estacas, enArco, elem: e, pi_etq: sel.etiqueta, dms: cv.deflexion };
+}
+function dmsTxt(d) { return d ? d.g + "°" + String(d.m).padStart(2, "0") + "'" + d.s.toFixed(1).padStart(4, "0") + '"' : ""; }
+function escalaBonita(m) {
+  if (m <= 0) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(m)));
+  for (const f of [5, 2, 1]) if (f * p <= m) return f * p;
+  return p;
+}
+
+/* ---------- backends ---------- */
+function CanvasBackend(ctx) {
+  const f = (c) => c || "transparent";
+  return {
+    line(pts, color, width, dash) { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+      ctx.strokeStyle = color; ctx.lineWidth = width || 1; ctx.setLineDash(dash ? [4, 3] : []); ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.stroke(); ctx.setLineDash([]); },
+    polygon(pts, fill, outline) { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); },
+    circle(x, y, r, fill, outline, width) { ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fillStyle = f(fill); ctx.fill();
+      if (outline) { ctx.strokeStyle = outline; ctx.lineWidth = width || 1; ctx.stroke(); } },
+    rect(x, y, w, h, fill, outline) { if (fill) { ctx.fillStyle = fill; ctx.fillRect(x, y, w, h); } if (outline) { ctx.strokeStyle = outline; ctx.lineWidth = 1; ctx.strokeRect(x, y, w, h); } },
+    text(x, y, t, anchor, angle, color, size, bold) {
+      const lines = String(t).split("\n"), fs = Math.round(size * 1.25), lh = fs * 1.15;
+      ctx.save(); ctx.translate(x, y); if (angle) ctx.rotate(-angle * Math.PI / 180);
+      ctx.font = (bold ? "bold " : "") + fs + "px system-ui, Arial, sans-serif"; ctx.fillStyle = color; ctx.textBaseline = "middle";
+      ctx.textAlign = anchor === "e" ? "right" : anchor === "w" ? "left" : "center";
+      lines.forEach((ln, i) => ctx.fillText(ln, 0, (i - (lines.length - 1) / 2) * lh)); ctx.restore(); }
+  };
+}
+function SvgBackend() {
+  const out = [];
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const n = (v) => Math.round(v * 100) / 100;
+  return {
+    out,
+    line(pts, color, width, dash) { out.push(`<polyline fill="none" stroke="${color}" stroke-width="${width || 1}" stroke-linecap="round" stroke-linejoin="round"${dash ? ' stroke-dasharray="4 3"' : ""} points="${pts.map((p) => n(p[0]) + "," + n(p[1])).join(" ")}"/>`); },
+    polygon(pts, fill) { out.push(`<polygon fill="${fill}" points="${pts.map((p) => n(p[0]) + "," + n(p[1])).join(" ")}"/>`); },
+    circle(x, y, r, fill, outline, width) { out.push(`<circle cx="${n(x)}" cy="${n(y)}" r="${r}" fill="${fill || "none"}"${outline ? ` stroke="${outline}" stroke-width="${width || 1}"` : ""}/>`); },
+    rect(x, y, w, h, fill, outline) { out.push(`<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${fill || "none"}"${outline ? ` stroke="${outline}"` : ""}/>`); },
+    text(x, y, t, anchor, angle, color, size, bold) {
+      const lines = String(t).split("\n"), fs = Math.round(size * 1.25), lh = fs * 1.15;
+      const an = anchor === "e" ? "end" : anchor === "w" ? "start" : "middle";
+      const tr = angle ? ` transform="rotate(${-angle} ${n(x)} ${n(y)})"` : "";
+      out.push(`<text x="${n(x)}" y="${n(y)}" font-family="Arial,sans-serif" font-size="${fs}" fill="${color}" text-anchor="${an}"${bold ? ' font-weight="bold"' : ""}${tr}>` +
+        lines.map((ln, i) => `<tspan x="${n(x)}" dy="${i === 0 ? n(fs * 0.35 - (lines.length - 1) * lh / 2) : n(lh)}">${esc(ln)}</tspan>`).join("") + "</text>"); },
+    svg(W, H) { return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px">${out.join("")}</svg>`; }
+  };
+}
+
+/* ---------- dibujo ---------- */
+function dibujarCurva(be, W, H, g, o) {
+  o = Object.assign({ radio: false, lineasPI: true, estacas: true, leyenda: true, zoom: 1, pan: [0, 0] }, o || {});
+  const zoom = o.zoom, pan = o.pan;
+  be.rect(0, 0, W, H, "#ffffff", "");
+  if (!g) { be.text(W / 2, H / 2, "Complete PI, radio y progresiva del PI\npara ver la curva", "c", 0, "#5D7078", 11, false); return; }
+  const a = g.a, sgn = g.sgn, T = g.T, R = g.R;
+  const anchoLeyenda = o.leyenda && W >= 760 ? 215 : 0, Wd = W - anchoLeyenda;
+  const PC = g.PC, PT = g.PT, PI = g.PI, Pm = g.Pm, Pc = g.Pc, O = g.O;
+  const ux = Math.cos(a), uy = sgn * Math.sin(a), ext = 0.35 * T;
+  const extFin = [PI[0] + ux * ext, PI[1] + uy * ext];
+  const pts = [PC, PT, PI, Pm, Pc, extFin]; if (o.radio) pts.push(O);
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const xmin = Math.min(...xs), xmax = Math.max(...xs), ymin = Math.min(...ys), ymax = Math.max(...ys);
+  const mlr = Math.max(54, Math.min(92, Wd * 0.16)), mt = Math.min(72, 0.24 * H), mb = Math.min(74, 0.25 * H);
+  const k = Math.min((Wd - 2 * mlr) / ((xmax - xmin) || 1), (H - mt - mb) / ((ymax - ymin) || 1));
+  const ox = mlr + ((Wd - 2 * mlr) - (xmax - xmin) * k) / 2, oy = H - mb - ((H - mt - mb) - (ymax - ymin) * k) / 2;
+  const cxm = Wd / 2, cym = H / 2, kz = k * zoom;
+  const X = (x) => cxm + (ox + (x - xmin) * k - cxm) * zoom + pan[0];
+  const Y = (y) => cym + (oy - (y - ymin) * k - cym) * zoom + pan[1];
+  const xMundo = (px) => xmin + ((px - pan[0] - cxm) / zoom + cxm - ox) / k;
+  const yMundo = (py) => ymin - ((py - pan[1] - cym) / zoom + cym - oy) / k;
+  const S = (p) => [X(p[0]), Y(p[1])];
+  const el = g.elem;
+
+  function flecha(p, q, color) {
+    let dx = p[0] - q[0], dy = p[1] - q[1]; const nn = Math.hypot(dx, dy) || 1; dx /= nn; dy /= nn;
+    const b = [p[0] - dx * 9, p[1] - dy * 9];
+    be.polygon([p, [b[0] - dy * 3.2, b[1] + dx * 3.2], [b[0] + dy * 3.2, b[1] - dx * 3.2]], color);
+  }
+  function cota(p1, p2, nrm, off, txt, color) {
+    const s1 = S(p1), s2 = S(p2), nx = nrm[0], ny = -nrm[1];
+    const a1 = [s1[0] + nx * off, s1[1] + ny * off], a2 = [s2[0] + nx * off, s2[1] + ny * off];
+    [[s1, a1], [s2, a2]].forEach(([s, q]) => be.line([s, [q[0] + nx * 5, q[1] + ny * 5]], color, 0.8));
+    be.line([a1, a2], color, 1.4);
+    if (Math.hypot(a2[0] - a1[0], a2[1] - a1[1]) > 26) { flecha(a1, a2, color); flecha(a2, a1, color); }
+    let ang = Math.atan2(-(a2[1] - a1[1]), a2[0] - a1[0]) * 180 / Math.PI;
+    if (ang > 90) ang -= 180; if (ang <= -90) ang += 180;
+    be.text((a1[0] + a2[0]) / 2 + nx * 11, (a1[1] + a2[1]) / 2 + ny * 11, txt, "c", ang, color, 9, true);
+  }
+  function rotulo(x, y, txt, anchor, color, size) {
+    size = size || 9; const w = txt.length * size * 0.62 + 6, h = size + 7;
+    const x0 = anchor === "e" ? x - w : anchor === "w" ? x : x - w / 2;
+    be.rect(x0, y - h / 2, w, h, "#ffffff", ""); be.text(x, y, txt, anchor, 0, color, size, true);
+  }
+  function arcoAng(c, r, a0, a1, color, txt, extra) {
+    const [cx, cy] = S(c), pp = [];
+    for (let i = 0; i <= 24; i++) { const t = (a0 + (a1 - a0) * i / 24) * Math.PI / 180; pp.push([cx + r * Math.cos(t), cy - r * Math.sin(t)]); }
+    be.line(pp, color, 1.4);
+    const tm = (a0 + a1) / 2 * Math.PI / 180;
+    be.text(cx + (r + extra) * Math.cos(tm), cy - (r + extra) * Math.sin(tm), txt, "c", 0, color, 9, true);
+  }
+
+  /* cuadrícula visible */
+  const paso = escalaBonita(Math.max((Wd - 2 * mlr) / kz, 1e-9) / 4);
+  for (let x = Math.floor(xMundo(10) / paso) * paso; X(x) < Wd - 10; x += paso) if (X(x) > 10) be.line([[X(x), 10], [X(x), H - 10]], "#EEF2F3", 1);
+  for (let y = Math.floor(yMundo(H - 10) / paso) * paso; Y(y) > 10; y += paso) if (Y(y) < H - 10) be.line([[10, Y(y)], [Wd - 10, Y(y)]], "#EEF2F3", 1);
+
+  if (o.radio) {
+    [PC, PT, Pm].forEach((q) => be.line([S(O), S(q)], COL.R, 1, true));
+    be.circle(S(O)[0], S(O)[1], 3, COL.R); be.text(S(O)[0] + 8, S(O)[1] + 4, "O", "w", 0, COL.R, 9, true);
+    const mid = [(O[0] + PT[0]) / 2, (O[1] + PT[1]) / 2];
+    be.text(S(mid)[0] + 6, S(mid)[1], "R = " + R.toFixed(3), "w", 0, COL.R, 9, true);
+  }
+  be.line([S(PC), S(PI)], COL.tan, 1.6); be.line([S(PI), S(PT)], COL.tan, 1.6);
+  be.line([S(PI), S(extFin)], COL.tan, 1, true);
+  be.line([S(PI), S(Pm)], COL.E, 2); be.line([S(Pm), S(Pc)], COL.M, 2); be.line([S(PC), S(PT)], COL.LC, 1.6);
+  if (o.lineasPI && o.estacas)
+    g.estacas.forEach(([etq, p, s]) => { if (etq !== "PC" && s > 1e-9 && Math.abs(s - g.L) > 1e-9) be.line([S(PI), S(p)], "#AEBBC0", 1, true); });
+  be.line(g.arco.map(S), COL.curva, 3);
+
+  cota(PC, PI, [-Math.sin(a), sgn * Math.cos(a)], 26, "T = " + el.T.toFixed(3), COL.T);
+  cota(PI, PT, [Math.sin(a), sgn * Math.cos(a)], 26, "T = " + el.T.toFixed(3), COL.T);
+  cota(PC, PT, [0, -sgn], 34, "LC = " + el.LC.toFixed(3), COL.LC);
+
+  const me = [(PI[0] + Pm[0]) / 2, (PI[1] + Pm[1]) / 2], mm = [(Pm[0] + Pc[0]) / 2, (Pm[1] + Pc[1]) / 2];
+  const largoE = Math.abs(S(PI)[1] - S(Pm)[1]), largoM = Math.abs(S(Pm)[1] - S(Pc)[1]);
+  if (largoE >= 34) rotulo(S(me)[0], S(me)[1], "E = " + el.E.toFixed(3), "c", COL.E);
+  else { const hp = S(PI)[1] > S(Pm)[1] ? 1 : -1; rotulo(S(me)[0] - 8, S(me)[1] + hp * 11, "E = " + el.E.toFixed(3), "e", COL.E); }
+  if (largoM >= 34) rotulo(S(mm)[0], S(mm)[1], "M = " + el.M.toFixed(3), "c", COL.M);
+  else rotulo(S(mm)[0] + 8, S(mm)[1], "M = " + el.M.toFixed(3), "w", COL.M);
+  be.circle(S(Pm)[0], S(Pm)[1], 3, COL.curva);
+
+  const da = g.a * 180 / Math.PI;
+  arcoAng(PI, 46, -da, da, COL.D, "Δ = " + dmsTxt(g.dms), 38);
+  if (sgn === 1) arcoAng(PC, 40, 0, da, COL.D, "Δ/2", 18); else arcoAng(PC, 40, -da, 0, COL.D, "Δ/2", 18);
+
+  if (o.estacas) {
+    const n = Math.max(g.estacas.length - 1, 1), [cx, cy] = S(O);
+    g.estacas.forEach(([etq, p, s]) => {
+      const sp = S(p); if (etq === "PC" || Math.abs(s - g.L) < 1e-9) return;
+      be.circle(sp[0], sp[1], 4, "#ffffff", COL.est, 2);
+      if (n <= 30 || etq % Math.max(1, Math.floor(n / 20)) === 0) {
+        const vx = sp[0] - cx, vy = sp[1] - cy, nn = Math.hypot(vx, vy) || 1;
+        be.text(sp[0] + vx / nn * 13, sp[1] + vy / nn * 13, String(etq), "c", 0, COL.est, 8, true);
+      }
+    });
+  }
+  [[PC, "PC", el.PC_texto, "e", -11], [PT, "PT", el.PT_texto, "w", 11]].forEach(([p, nom, prog, anc, dx]) => {
+    const sp = S(p); be.circle(sp[0], sp[1], 5, COL.pt); be.text(sp[0] + dx, sp[1], nom + "\n" + prog, anc, 0, COL.pt, 9, true);
+  });
+  const sp = S(PI), v = sgn === 1 ? 1 : -1;
+  be.polygon([[sp[0], sp[1]], [sp[0] - 6, sp[1] - 10 * v], [sp[0] + 6, sp[1] - 10 * v]], COL.tan);
+  rotulo(sp[0], sp[1] - 40 * v, "P.I. = " + el.pi_prog.toFixed(3), "c", COL.tan);
+
+  be.text(Wd / 2, 16, (sgn === 1 ? "CURVA A LA DERECHA" : "CURVA A LA IZQUIERDA") + "  ·  " + g.pi_etq + "  ·  R = " + R.toFixed(3) + " m", "c", 0, COL.tan, 11, true);
+  const barra = escalaBonita((Wd - 2 * mlr) / kz / 3), bx = Wd - 20 - barra * kz, by = H - 22;
+  be.rect(bx - 6, by - 20, barra * kz + 12, 30, "#ffffff", "");
+  be.line([[bx, by], [bx + barra * kz, by]], COL.tan, 2);
+  [bx, bx + barra * kz].forEach((xx) => be.line([[xx, by - 4], [xx, by + 4]], COL.tan, 2));
+  be.text(bx + barra * kz / 2, by - 11, (+barra.toPrecision(6)) + " m", "c", 0, COL.tan, 8, true);
+
+  if (anchoLeyenda) {
+    be.rect(Wd, 0, W - Wd, H, "#ffffff", "");
+    const lx = Wd + 8, ly = 10, fil = Math.min(21, (H - 70) / 11), ne = g.estacas.length - 1, extra = ne > 0 && o.estacas ? fil : 0;
+    be.rect(lx, ly, anchoLeyenda - 18, 40 + 10 * fil + extra, "#F3F8F9", "#D5DEE1");
+    be.text(lx + 10, ly + 16, "ELEMENTOS DE CURVA", "w", 0, COL.curva, 9, true);
+    const filas = [["R", "Radio", R.toFixed(3), COL.R], ["Δ", "Deflexión", dmsTxt(g.dms), COL.D], ["T", "Tangente", el.T.toFixed(4), COL.T],
+      ["LC", "Cuerda larga", el.LC.toFixed(3), COL.LC], ["L", "Long. curva", el.L.toFixed(3), COL.curva], ["E", "Externa", el.E.toFixed(3), COL.E],
+      ["M", "Ord. media", el.M.toFixed(3), COL.M], ["PI", "Prog. PI", el.pi_prog.toFixed(3), COL.tan], ["PC", "Prog. PC", el.PC_texto, COL.pt], ["PT", "Prog. PT", el.PT_texto, COL.pt]];
+    filas.forEach(([s, nom, val, c], i) => { const yy = ly + 36 + i * fil;
+      be.rect(lx + 10, yy - 5, 10, 10, c, ""); be.text(lx + 28, yy, s, "w", 0, "#18262B", 9, true);
+      be.text(lx + 52, yy, nom, "w", 0, "#5D7078", 8, false); be.text(lx + anchoLeyenda - 28, yy, val, "e", 0, "#18262B", 9, true); });
+    if (extra) { const yy = ly + 36 + 10 * fil; be.circle(lx + 15, yy, 4, "#ffffff", COL.est, 2);
+      be.text(lx + 28, yy, ne + " estacas cada " + (g.L / ne).toFixed(3) + " m", "w", 0, "#18262B", 8, false); }
+  }
+}
+const api = { COL, geometriaCurva, dibujarCurva, CanvasBackend, SvgBackend, dmsTxt };
+if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Draw = api;
+})(typeof self !== "undefined" ? self : this);
+
+/* Escritor mínimo de .xlsx (ZIP sin compresión) para exportar sin librerías */
+(function (root) {
+"use strict";
+const enc = new TextEncoder();
+let T; function crc32(b) { if (!T) { T = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; T[n] = c >>> 0; } }
+  let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function zip(files) {
+  const parts = [], cd = []; let off = 0;
+  const u16 = (v) => [v & 255, (v >> 8) & 255], u32 = (v) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
+  for (const [name, text] of files) {
+    const nb = enc.encode(name), data = enc.encode(text), crc = crc32(data);
+    const lh = new Uint8Array([0x50, 0x4b, 3, 4, 20, 0, 0, 8, 0, 0, 0, 0, 33, 0, ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(nb.length), 0, 0]);
+    parts.push(lh, nb, data);
+    cd.push(new Uint8Array([0x50, 0x4b, 1, 2, 20, 0, 20, 0, 0, 8, 0, 0, 0, 0, 33, 0, ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(nb.length), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...u32(off)]), nb);
+    off += lh.length + nb.length + data.length;
+  }
+  let cdSize = 0; cd.forEach((x) => (cdSize += x.length));
+  const end = new Uint8Array([0x50, 0x4b, 5, 6, 0, 0, 0, 0, ...u16(files.length), ...u16(files.length), ...u32(cdSize), ...u32(off), 0, 0]);
+  return new Blob([...parts, ...cd, end], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+function colName(i) { let s = ""; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+function sheetXml(rows) {
+  const r = rows.map((row, ri) => `<row r="${ri + 1}">` + row.map((v, ci) => {
+    if (v === null || v === undefined || v === "") return "";
+    const ref = colName(ci) + (ri + 1);
+    return typeof v === "number" && isFinite(v) ? `<c r="${ref}"><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`;
+  }).join("") + "</row>").join("");
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${r}</sheetData></worksheet>`;
+}
+function xlsx(hojas) { // hojas: [[nombre, filas]]
+  const f = [];
+  f.push(["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${hojas.map((h, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`]);
+  f.push(["_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`]);
+  f.push(["xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${hojas.map((h, i) => `<sheet name="${esc(h[0])}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`]);
+  f.push(["xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${hojas.map((h, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}</Relationships>`]);
+  hojas.forEach((h, i) => f.push([`xl/worksheets/sheet${i + 1}.xml`, sheetXml(h[1])]));
+  return zip(f);
+}
+root.XlsxMin = { xlsx };
+if (typeof module !== "undefined" && module.exports) module.exports = { xlsx, zip };
+})(typeof self !== "undefined" ? self : this);
+
+const EJEMPLO = {"meta": {"proyecto": "Proyecto de ejemplo", "fecha": "", "ubicacion": "Puno", "datum": "WGS-84", "zona": "19L", "orografia": "Llana", "cliente": "", "aa": "", "seccion": "RECTANGULAR", "tramo": "I"}, "pendiente": {"cota_inicial": 20.337, "cota_final": 19.001, "distancia": 534.234}, "bms": [{"punto": "bm1", "cota": 0}, {"punto": "bm2", "cota": 3939.966}, {"punto": "bm3", "cota": 0}, {"punto": "bm4", "cota": 3936.837}, {"punto": "bm5", "cota": 3936.677}, {"punto": "bm6", "cota": 3935.446}, {"punto": "bm7", "cota": 3934.735}, {"punto": "bm8", "cota": 3934.072}, {"punto": "bm9", "cota": 3932.851}, {"punto": "bm10", "cota": 3932.306}, {"punto": "pa356", "cota": 3939.111}], "plantillado": {"bm_sel": "pa356", "lectura_atras": 1.152, "pendiente": 0.0025, "cota_rasante": 3939.501, "h_canal": 0.3, "cada": 10, "prog_ini": 96.5, "prog_fin": 501.263}, "curvas": {"pis": [{"g": 196, "m": 15, "s": 23}, {"g": 150, "m": 26, "s": 35}, {"g": 174, "m": 36, "s": 26}, {"g": 210, "m": 23, "s": 47}, {"g": 55, "m": 0, "s": 0}, {"g": 36, "m": 45, "s": 45}, {"g": 117, "m": 0, "s": 10}, {"g": 128, "m": 25, "s": 50}, {"g": 180, "m": 53, "s": 0}, {"g": 195, "m": 1, "s": 0}, {"g": 236, "m": 0, "s": 1}, {"g": 131, "m": 3, "s": 0}, {"g": 124, "m": 15, "s": 52}, {"g": 166, "m": 6, "s": 23}, {"g": 120, "m": 42, "s": 36}, {"g": 199, "m": 23, "s": 13}, {"g": 155, "m": 0, "s": 0}, {"g": 133, "m": 10, "s": 34}], "pi_sel": "PI - 4", "pi_prog": 207.275, "radio": 30, "externa": 0.85, "n_estacas": 7, "direccion": "Derecha", "prog_cota": 150, "convencion": "Excel: g ≤ 180° = derecha"}};
+
+/* CanalCalc móvil - interfaz */
+(function () {
+"use strict";
+const E = Engine, D = Draw;
+const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+const NUM = new Set(["pendiente.cota_inicial", "pendiente.cota_final", "pendiente.distancia", "plantillado.lectura_atras", "plantillado.pendiente",
+  "plantillado.cota_rasante", "plantillado.h_canal", "plantillado.cada", "plantillado.prog_ini", "plantillado.prog_fin",
+  "curvas.pi_prog", "curvas.radio", "curvas.externa", "curvas.n_estacas", "curvas.prog_cota"]);
+const KEY = "canalcalc.proyecto.v1";
+let P = E.proyectoVacio(), R = null, saveT = null;
+const fm = (x, d) => (x === null || x === undefined || x === "" || !isFinite(x) ? "" : Number(x).toFixed(d === undefined ? 3 : d));
+const esc = (s) => String(s === null || s === undefined ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const getP = (path) => path.split(".").reduce((o, k) => (o ? o[k] : undefined), P);
+function setP(path, v) { const ks = path.split("."); let o = P; for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]]; o[ks[ks.length - 1]] = v; }
+function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("on"), 2200); }
+
+/* ---------- construcción de campos ---------- */
+function fld(label, path, o) {
+  o = o || {};
+  if (o.options) return `<div class="f"><label>${label}</label><select data-path="${path}">${o.options.map((v) => `<option>${esc(v)}</option>`).join("")}</select></div>`;
+  return `<div class="f"><label>${label}</label><input data-path="${path}" ${NUM.has(path) ? 'inputmode="decimal"' : ""} autocomplete="off" placeholder="${o.ph || ""}"></div>`;
+}
+const outf = (label, id) => `<div class="f"><label>${label}</label><input id="${id}" readonly></div>`;
+
+function buildTabs() {
+  $("#t-canal").innerHTML = `
+  <div class="card"><h2>1 · Pendiente del canal</h2>
+    <div class="grid c3">${fld("Cota inicial", "pendiente.cota_inicial")}${fld("Cota final", "pendiente.cota_final")}${fld("Distancia (m)", "pendiente.distancia")}</div>
+    <div class="grid" style="margin-top:8px">${outf("Sentido", "o-sentido")}${outf("Pendiente (m/m)", "o-pend")}</div></div>
+  <div class="card"><h2>2 · Puntos de control (BM)</h2><div class="tw" style="max-height:none"><table class="pis" id="bmtab"></table></div>
+    <div class="row" style="margin-top:8px"><button class="b o s" id="bm-add">+ BM</button><button class="b o s" id="bm-del">− BM</button></div></div>
+  <div class="card"><h2>3 · Datos del plantillado</h2>
+    <div class="grid">${fld("BM de partida", "plantillado.bm_sel", { options: [""] })}${fld("Lectura atrás (m)", "plantillado.lectura_atras")}
+    ${fld("Pendiente (m/m)", "plantillado.pendiente")}${fld("Cota rasante inicial", "plantillado.cota_rasante")}
+    ${fld("Altura del canal H (m)", "plantillado.h_canal")}${fld("Plantillar cada (m)", "plantillado.cada")}
+    ${fld("Progresiva inicial", "plantillado.prog_ini")}${fld("Progresiva final", "plantillado.prog_fin")}</div>
+    <div class="row" style="margin-top:8px"><button class="b o s" id="usar-pend">Usar la pendiente calculada</button></div>
+    <div class="grid" style="margin-top:8px">${outf("Cota del BM", "o-bm")}${outf("Altura instrumental (HI)", "o-hi")}</div>
+    <div class="warn" id="av1"></div></div>
+  <div class="card"><h2>Tabla del plantillado</h2><div class="tw"><table id="tabpl"></table></div></div>
+  <div class="card"><h2>Perfil del canal</h2><canvas id="perfil" style="width:100%;height:210px"></canvas></div>`;
+
+  $("#t-curvas").innerHTML = `
+  <div class="card"><h2>PI's: ángulo medido en campo</h2>
+    <div class="tw" style="max-height:none"><table class="pis" id="pitab"></table></div>
+    <div class="row" style="margin-top:8px"><button class="b o s" id="pi-add">+ PI</button><button class="b o s" id="pi-del">− PI</button></div></div>
+  <div class="card"><h2>Datos de la curva</h2>
+    <div class="grid">${fld("PI elegido", "curvas.pi_sel", { options: [""] })}${fld("Progresiva del PI", "curvas.pi_prog")}
+    ${fld("Radio (m)", "curvas.radio")}${fld("Externa medida (m) · opcional", "curvas.externa")}
+    ${fld("N° de estacas", "curvas.n_estacas")}${fld("Dirección del ángulo", "curvas.direccion", { options: E.DIRECCIONES })}
+    ${fld("Convención del ángulo", "curvas.convencion", { options: E.CONV_ANGULO })}${fld("Cota conocida en prog.", "curvas.prog_cota")}</div>
+    <div class="grid c3" style="margin-top:8px">${outf("Sentido del PI", "o-sentpi")}${outf("Deflexión Δ", "o-defl")}${outf("Radio según externa", "o-rext")}</div>
+    <div class="warn" id="av2"></div><div class="warn" id="conf"></div>
+    <details style="margin-top:6px"><summary style="color:var(--teal)">¿Cómo se decide derecha / izquierda?</summary>
+    <p style="font-size:13px;color:var(--mut)">Avanzando en el sentido de las progresivas, la curva es <b>a la derecha</b> si el eje gira en sentido horario (el centro O queda a tu derecha) y <b>a la izquierda</b> si gira en sentido antihorario.
+    Con <b>“Excel”</b>: el ángulo g es el del lado derecho del eje, así que g ≤ 180° = derecha y g &gt; 180° = izquierda. Con <b>“Teodolito”</b> (vista atrás en 0° y giro a la derecha hasta la vista adelante) es al revés: g &gt; 180° = derecha. La deflexión es siempre Δ = |180° − g|.
+    “Dirección del ángulo” = <i>Ambos</i> sigue el ángulo del PI; si eliges Derecha o Izquierda se fuerza el lado del gráfico.</p></details></div>
+  <div class="card"><h2>Elementos de la curva</h2><div class="chips" id="chips"></div></div>
+  <div class="card"><h2>Tabla de replanteo</h2><div class="tw"><table id="tabrep"></table></div></div>`;
+
+  $("#t-grafico").innerHTML = `
+  <div id="gtools"><label><input type="checkbox" id="g-est" checked>Estacas</label><label><input type="checkbox" id="g-pi" checked>Líneas desde el PI</label><label><input type="checkbox" id="g-rad">Radio y centro</label></div>
+  <div id="gwrap"><canvas id="gc"></canvas><div class="zlbl" id="zlbl">100 %</div>
+    <div class="zb"><button id="z-in" aria-label="Acercar">＋</button><button id="z-out" aria-label="Alejar">－</button><button id="z-fit" aria-label="Ajustar">⟲</button><button id="z-full" aria-label="Pantalla completa">⛶</button></div></div>
+  <p style="font-size:12px;color:var(--mut);margin:6px 2px">Pellizca con dos dedos para acercar, arrastra para mover, doble toque para ajustar. Gira el celular para ver más grande.</p>
+  <div class="card"><h2>Elementos de curva</h2><div class="leg" id="leg"></div></div>`;
+
+  $("#t-proy").innerHTML = `
+  <div class="card"><h2>Datos del proyecto</h2><div class="grid">
+    ${fld("Proyecto", "meta.proyecto")}${fld("Fecha de gabinete", "meta.fecha")}${fld("Ubicación", "meta.ubicacion")}${fld("Datum", "meta.datum")}
+    ${fld("Zona", "meta.zona")}${fld("Orografía", "meta.orografia")}${fld("Sección del canal", "meta.seccion", { options: E.SECCIONES })}
+    ${fld("Tramo", "meta.tramo")}${fld("Cliente", "meta.cliente")}${fld("A/A", "meta.aa")}</div></div>
+  <div class="card"><h2>Archivo</h2><div class="row">
+    <button class="b" id="b-save">Guardar proyecto</button><button class="b o" id="b-open">Abrir</button>
+    <button class="b o" id="b-ej">Cargar ejemplo</button><button class="b o" id="b-new">Nuevo</button></div>
+    <input type="file" id="f-open" accept=".json,application/json" hidden>
+    <p style="font-size:12px;color:var(--mut)">Los proyectos (.json) son compatibles con CanalCalc de escritorio. Todo se guarda solo en este celular.</p></div>
+  <div class="card"><h2>Exportar</h2><div class="row"><button class="b" id="b-pdf">PDF (imprimir)</button><button class="b o" id="b-xlsx">Excel (.xlsx)</button></div>
+    <p style="font-size:12px;color:var(--mut)">PDF: en el menú de impresión elige “Guardar como PDF”.</p></div>
+  <div class="card"><h2>Instalar en el celular</h2><div class="row"><button class="b" id="b-inst" hidden>Instalar CanalCalc</button></div>
+    <p style="font-size:13px;color:var(--mut)">En Chrome (Android): menú ⋮ → <b>Instalar aplicación</b> o <b>Agregar a la pantalla principal</b>. Después funciona sin internet.</p></div>
+  <div class="card"><h2>Acerca de</h2><p style="font-size:13px;color:var(--mut);margin:0">CanalCalc móvil · versión del Excel “R.CURVAS_Y_PLANTILLADO V 5.1”. Plantillado de canales y replanteo de curvas horizontales por el método PI.</p></div>`;
+}
+
+/* ---------- tablas editables ---------- */
+function renderBm() {
+  $("#bmtab").innerHTML = "<tr><th>Punto</th><th>Cota</th></tr>" + P.bms.map((b, i) =>
+    `<tr><td><input data-bm="${i}" data-k="punto" value="${esc(b.punto)}"></td><td><input data-bm="${i}" data-k="cota" inputmode="decimal" value="${esc(b.cota === null ? "" : b.cota)}"></td></tr>`).join("");
+  refreshSelects();
+}
+function renderPi() {
+  $("#pitab").innerHTML = "<tr><th>PI</th><th>G°</th><th>m'</th><th>s\"</th><th>Lado</th></tr>" + P.curvas.pis.map((p, i) =>
+    `<tr><td>PI - ${i + 1}</td>` + ["g", "m", "s"].map((k) => `<td><input data-pi="${i}" data-k="${k}" inputmode="decimal" value="${esc(p[k] === null ? "" : p[k])}"></td>`).join("") + `<td id="pl-${i}"></td></tr>`).join("");
+  refreshSelects();
+}
+function refreshSelects() {
+  const bm = $('[data-path="plantillado.bm_sel"]'), pi = $('[data-path="curvas.pi_sel"]');
+  if (bm) { bm.innerHTML = [""].concat(P.bms.map((b) => b.punto).filter(Boolean)).map((v) => `<option>${esc(v)}</option>`).join(""); bm.value = P.plantillado.bm_sel || ""; }
+  if (pi) { pi.innerHTML = [""].concat(P.curvas.pis.map((_, i) => "PI - " + (i + 1))).map((v) => `<option>${v}</option>`).join(""); pi.value = P.curvas.pi_sel || ""; }
+}
+function syncFields() {
+  $$("[data-path]").forEach((el) => { const v = getP(el.dataset.path); el.value = v === null || v === undefined ? "" : v; });
+  renderBm(); renderPi();
+}
+
+/* ---------- cálculo y presentación ---------- */
+function recalc() {
+  try { R = E.calcularTodo(P); } catch (e) { toast("Error de cálculo: " + e.message); return; }
+  const pe = R.pendiente, pl = R.plantillado, cv = R.curva;
+  $("#o-sentido").value = pe.sentido || ""; $("#o-pend").value = fm(pe.pendiente, 5);
+  $("#o-bm").value = fm(pl.bm_cota); $("#o-hi").value = fm(pl.hi);
+  $("#av1").textContent = pl.avisos.map((a) => "⚠ " + a).join("  ");
+  $("#tabpl").innerHTML = "<tr><th>Progresiva</th><th>S</th><th>H canal</th><th>C. rasante</th><th>C. plataforma</th><th>L. rasante</th><th>L. plataforma</th><th>Check</th></tr>" +
+    pl.filas.map((f) => `<tr><td>${f.texto}</td><td>${fm(f.s, 4)}</td><td>${fm(f.h_canal)}</td><td>${fm(f.c_rasante)}</td><td>${fm(f.c_plataforma)}</td><td>${fm(f.l_rasante)}</td><td>${fm(f.l_plataforma)}</td><td>${f.check || ""}</td></tr>`).join("");
+  drawPerfil();
+  cv.pis.forEach((x, i) => { const c = $("#pl-" + i); if (c) c.innerHTML = `<span class="dir ${x.sentido}">${x.sentido === "D" ? "Der" : "Izq"}</span>`; });
+  P.curvas.pis.forEach((p, i) => { if (!cv.pis.find((x) => x.etiqueta === "PI - " + (i + 1))) { const c = $("#pl-" + i); if (c) c.innerHTML = ""; } });
+  const sel = cv.pi_elegido, d = cv.deflexion;
+  $("#o-sentpi").value = sel ? (sel.sentido === "D" ? "Derecha" : "Izquierda") : "";
+  $("#o-defl").value = d ? `${d.g}° ${d.m}' ${d.s.toFixed(1)}"` : "";
+  $("#o-rext").value = fm(cv.radio_segun_externa);
+  $("#av2").textContent = cv.avisos.map((a) => "⚠ " + a).join("  ");
+  let conf = "";
+  if (sel && (P.curvas.direccion === "Derecha" || P.curvas.direccion === "Izquierda")) {
+    const forz = E.ladoDe(P, cv), nom = (s) => (s === "D" ? "derecha" : "izquierda");
+    if (forz !== sel.sentido) conf = `⚠ ${sel.etiqueta} sale a la ${nom(sel.sentido)} según su ángulo, pero "Dirección del ángulo" está en ${P.curvas.direccion} y el gráfico la dibuja a la ${nom(forz)}. Ponga "Ambos" para seguir el ángulo del PI.`;
+  }
+  $("#conf").textContent = conf;
+  const e = cv.elementos, ch = [["Δ", d ? `${d.g}°${String(d.m).padStart(2, "0")}'` : ""], ["T", e ? fm(e.T, 4) : ""], ["LC", e ? fm(e.LC) : ""], ["L", e ? fm(e.L) : ""],
+    ["E", e ? fm(e.E) : ""], ["M", e ? fm(e.M) : ""], ["PC", e ? e.PC_texto : ""], ["PT", e ? e.PT_texto : ""]];
+  $("#chips").innerHTML = ch.map(([k, v]) => `<div class="chip"><b>${k}</b><span>${v || "—"}</span></div>`).join("");
+  $("#tabrep").innerHTML = "<tr><th># Estaca</th><th>L</th><th>Distancia</th><th>Grados E.</th><th>G. derecho</th><th>G. izquierdo</th><th>Cota repl.</th><th>Lectura</th><th>Punto</th></tr>" +
+    cv.estacas.map((s) => `<tr><td>${s.estaca}</td><td>${fm(s.l)}</td><td>${fm(s.distancia)}</td><td>${fm(s.grados, 4)}</td><td>${s.g_derecho}</td><td>${s.g_izquierdo}</td><td>${fm(s.cota)}</td><td>${fm(s.lectura)}</td><td>${esc(s.punto)}</td></tr>`).join("");
+  $("#leg").innerHTML = e ? [["R", "Radio", fm(e.radio), D.COL.R], ["Δ", "Deflexión", d ? D.dmsTxt(d) : "", D.COL.D], ["T", "Tangente", fm(e.T, 4), D.COL.T], ["LC", "Cuerda larga", fm(e.LC), D.COL.LC],
+    ["L", "Long. curva", fm(e.L), D.COL.curva], ["E", "Externa", fm(e.E), D.COL.E], ["M", "Ord. media", fm(e.M), D.COL.M], ["PI", "Prog. PI", fm(e.pi_prog), D.COL.tan],
+    ["PC", "Prog. PC", e.PC_texto, D.COL.pt], ["PT", "Prog. PT", e.PT_texto, D.COL.pt]].map(([s, n, v, c]) => `<div><span><i style="background:${c}"></i><b>${s}</b> ${n}</span><b>${v}</b></div>`).join("") : "<span style='color:var(--mut)'>Complete PI, radio y progresiva del PI.</span>";
+  drawGraph();
+  clearTimeout(saveT); saveT = setTimeout(guardarLocal, 400);
+}
+function guardarLocal() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) {} }
+
+/* ---------- perfil ---------- */
+function drawPerfil() {
+  const c = $("#perfil"); if (!c || !c.clientWidth) return;
+  const dpr = window.devicePixelRatio || 1, W = c.clientWidth, H = 210; c.width = W * dpr; c.height = H * dpr;
+  const x = c.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.fillStyle = "#fff"; x.fillRect(0, 0, W, H);
+  const f = R.plantillado.filas; x.font = "11px system-ui"; x.textBaseline = "middle";
+  if (f.length < 2) { x.fillStyle = "#5D7078"; x.textAlign = "center"; x.fillText("Complete los datos del plantillado", W / 2, H / 2); return; }
+  const ys = f.flatMap((r) => [r.c_rasante].concat(r.c_plataforma !== null ? [r.c_plataforma] : []));
+  let y0 = Math.min(...ys), y1 = Math.max(...ys); if (y1 - y0 < 1e-6) { y0 -= 0.5; y1 += 0.5; }
+  const pad = (y1 - y0) * 0.1; y0 -= pad; y1 += pad;
+  const x0 = f[0].progresiva, x1 = f[f.length - 1].progresiva, ml = 56, mr = 12, mt = 22, mb = 22;
+  const X = (v) => ml + ((v - x0) / ((x1 - x0) || 1)) * (W - ml - mr), Y = (v) => H - mb - ((v - y0) / (y1 - y0)) * (H - mt - mb);
+  x.strokeStyle = "#E3EAEC"; x.fillStyle = "#5D7078"; x.lineWidth = 1; x.textAlign = "right";
+  for (let i = 0; i <= 4; i++) { const v = y0 + ((y1 - y0) * i) / 4; x.beginPath(); x.moveTo(ml, Y(v)); x.lineTo(W - mr, Y(v)); x.stroke(); x.fillText(v.toFixed(3), ml - 4, Y(v)); }
+  x.textAlign = "center"; for (let i = 0; i <= 3; i++) { const v = x0 + ((x1 - x0) * i) / 3; x.fillText(E.formatoProgresiva(v), X(v), H - 9); }
+  const serie = (key, col) => { x.beginPath(); f.forEach((r, i) => { if (r[key] === null) return; i ? x.lineTo(X(r.progresiva), Y(r[key])) : x.moveTo(X(r.progresiva), Y(r[key])); }); x.strokeStyle = col; x.lineWidth = 2.2; x.stroke(); };
+  serie("c_rasante", "#D62728"); serie("c_plataforma", "#2CA02C");
+  x.textAlign = "left"; x.fillStyle = "#D62728"; x.fillText("● RASANTE", ml + 4, 9); x.fillStyle = "#2CA02C"; x.fillText("● PLATAFORMA", ml + 90, 9);
+}
+
+/* ---------- gráfico con zoom táctil ---------- */
+const GS = { zoom: 1, pan: [0, 0], key: null, W: 0, H: 0 };
+function opcionesGrafico() { return { estacas: $("#g-est").checked, lineasPI: $("#g-pi").checked, radio: $("#g-rad").checked, zoom: GS.zoom, pan: GS.pan, leyenda: true }; }
+function drawGraph() {
+  const wrap = $("#gwrap"), c = $("#gc"); if (!wrap || !$("#t-grafico").classList.contains("on") || !R) return;
+  const full = wrap.classList.contains("full"), W = wrap.clientWidth || 340;
+  const H = full ? window.innerHeight : Math.round(Math.min(Math.max(W * 0.9, 300), window.innerHeight * 0.62));
+  const dpr = window.devicePixelRatio || 1; GS.W = W; GS.H = H;
+  c.width = W * dpr; c.height = H * dpr; c.style.height = H + "px";
+  const g = D.geometriaCurva(R.curva, E.ladoDe(P, R.curva));
+  const key = g ? [g.R, g.delta.toFixed(4), g.sgn].join("|") : null;
+  if (key !== GS.key) { GS.key = key; GS.zoom = 1; GS.pan = [0, 0]; }
+  const ctx = c.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  D.dibujarCurva(D.CanvasBackend(ctx), W, H, g, opcionesGrafico());
+  $("#zlbl").textContent = Math.round(GS.zoom * 100) + " %";
+}
+function zoomAt(f, px, py) {
+  const W = GS.W, H = GS.H, Wd = W - (W >= 760 ? 215 : 0), z2 = Math.min(Math.max(GS.zoom * f, 1), 60);
+  if (z2 === GS.zoom) return; px = px === undefined ? Wd / 2 : px; py = py === undefined ? H / 2 : py;
+  const r = z2 / GS.zoom;
+  GS.pan = [px - Wd / 2 - (px - Wd / 2 - GS.pan[0]) * r, py - H / 2 - (py - H / 2 - GS.pan[1]) * r]; GS.zoom = z2;
+  if (z2 === 1) GS.pan = [0, 0]; drawGraph();
+}
+function setupGraphEvents() {
+  const c = $("#gc"), ptr = new Map(); let lastTap = 0, pinchD = 0;
+  const pos = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  c.addEventListener("pointerdown", (e) => { c.setPointerCapture(e.pointerId); ptr.set(e.pointerId, pos(e)); if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinchD = Math.hypot(a[0] - b[0], a[1] - b[1]); }
+    if (ptr.size === 1) { const t = Date.now(); if (t - lastTap < 320) { GS.zoom = 1; GS.pan = [0, 0]; drawGraph(); } lastTap = t; } });
+  c.addEventListener("pointermove", (e) => {
+    if (!ptr.has(e.pointerId)) return; const old = ptr.get(e.pointerId), now = pos(e); ptr.set(e.pointerId, now);
+    if (ptr.size === 1) { if (GS.zoom > 1) { GS.pan = [GS.pan[0] + now[0] - old[0], GS.pan[1] + now[1] - old[1]]; drawGraph(); } }
+    else if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinchD > 0 && d > 0) zoomAt(d / pinchD, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pinchD = d; }
+  });
+  const fin = (e) => { ptr.delete(e.pointerId); pinchD = 0; };
+  c.addEventListener("pointerup", fin); c.addEventListener("pointercancel", fin);
+  c.addEventListener("wheel", (e) => { e.preventDefault(); const p = pos(e); zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, p[0], p[1]); }, { passive: false });
+  $("#z-in").onclick = () => zoomAt(1.4); $("#z-out").onclick = () => zoomAt(1 / 1.4);
+  $("#z-fit").onclick = () => { GS.zoom = 1; GS.pan = [0, 0]; drawGraph(); };
+  $("#z-full").onclick = () => { const w = $("#gwrap"); w.classList.toggle("full"); $("#z-full").textContent = w.classList.contains("full") ? "✕" : "⛶"; document.body.style.overflow = w.classList.contains("full") ? "hidden" : ""; GS.zoom = 1; GS.pan = [0, 0]; setTimeout(drawGraph, 30); };
+  ["g-est", "g-pi", "g-rad"].forEach((id) => $("#" + id).addEventListener("change", drawGraph));
+}
+
+/* ---------- archivos y exportación ---------- */
+function descargar(blob, nombre) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
+const nombreBase = () => ((P.meta.proyecto || "canalcalc").trim().replace(/[^\w\-]+/g, "_") || "canalcalc") + "_tramo" + (P.meta.tramo || "");
+function cargar(p) { P = E.mezclar(E.proyectoVacio(), p); if (!Array.isArray(P.curvas.pis) || !P.curvas.pis.length) P.curvas.pis = E.proyectoVacio().curvas.pis; syncFields(); recalc(); }
+function exportarXlsx() {
+  if (!R) return; const pl = R.plantillado, cv = R.curva, e = cv.elementos, m = P.meta;
+  const h1 = [["PLANTILLADO DEL CANAL " + (m.seccion || "") + " - " + (m.proyecto || "") + " - TRAMO " + (m.tramo || "")], [], ["PROGRESIVA", "S", "H CANAL", "C. RASANTE", "C. PLATAFORMA", "L. RASANTE", "L. PLATAFORMA", "CHECK"]]
+    .concat(pl.filas.map((f) => [f.texto, f.s, f.h_canal, f.c_rasante, f.c_plataforma, f.l_rasante, f.l_plataforma, f.check]));
+  const h2 = [["PI's"], ["PI", "G°", "m'", "s\"", "Lado"]].concat(cv.pis.map((x) => [x.etiqueta, x.g, x.m, x.s, x.sentido === "D" ? "Derecha" : "Izquierda"]));
+  const h3 = [["REPLANTEO DE CURVA " + (cv.pi_elegido ? cv.pi_elegido.etiqueta : "")], []];
+  if (e) { h3.push(["R", e.radio], ["T", e.T], ["LC", e.LC], ["L", e.L], ["E", e.E], ["M", e.M], ["PC", e.PC_texto], ["PI", e.pi_texto], ["PT", e.PT_texto], []); }
+  h3.push(["# ESTACA", "L", "DISTANCIA", "GRADOS E.", "G. DERECHO", "G. IZQUIERDO", "COTA REPLA.", "LECTURA", "PUNTO"]);
+  cv.estacas.forEach((s) => h3.push([String(s.estaca), s.l, s.distancia, s.grados, s.g_derecho, s.g_izquierdo, s.cota, s.lectura, s.punto]));
+  descargar(XlsxMin.xlsx([["Plantillado", h1], ["PIs", h2], ["Curva", h3]]), nombreBase() + ".xlsx"); toast("Excel generado");
+}
+function reporte() {
+  const m = P.meta, cv = R.curva, pl = R.plantillado, e = cv.elementos, d = cv.deflexion;
+  const g = D.geometriaCurva(cv, E.ladoDe(P, cv)); let svg = "";
+  if (g) { const be = D.SvgBackend(); D.dibujarCurva(be, 800, 460, g, { estacas: true, lineasPI: true, leyenda: true }); svg = be.svg(800, 460); }
+  const t = (head, rows) => `<table><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table>`;
+  $("#reporte").innerHTML = `<h1>CanalCalc · ${esc(m.proyecto || "Proyecto")} · Tramo ${esc(m.tramo)}</h1>
+    <div>Fecha: ${esc(m.fecha)} · Ubicación: ${esc(m.ubicacion)} · Datum: ${esc(m.datum)} · Zona: ${esc(m.zona)} · Sección: ${esc(m.seccion)}</div>
+    <h2>Replanteo de curva ${cv.pi_elegido ? esc(cv.pi_elegido.etiqueta) : ""}</h2>
+    ${e ? t(["R", "Δ", "T", "LC", "L", "E", "M", "PC", "PT"], [[fm(e.radio), d ? D.dmsTxt(d) : "", fm(e.T, 4), fm(e.LC), fm(e.L), fm(e.E), fm(e.M), e.PC_texto, e.PT_texto]]) : "<i>Sin datos de curva</i>"}
+    ${svg}
+    ${cv.estacas.length ? t(["# Estaca", "L", "Distancia", "Grados E.", "G. derecho", "G. izquierdo", "Cota", "Lectura", "Punto"], cv.estacas.map((s) => [s.estaca, fm(s.l), fm(s.distancia), fm(s.grados, 4), s.g_derecho, s.g_izquierdo, fm(s.cota), fm(s.lectura), s.punto])) : ""}
+    <div class="pb"></div><h2>Plantillado del canal ${esc(m.seccion)}</h2>
+    ${pl.filas.length ? t(["Progresiva", "S", "H canal", "C. rasante", "C. plataforma", "L. rasante", "L. plataforma"], pl.filas.map((f) => [f.texto, fm(f.s, 4), fm(f.h_canal), fm(f.c_rasante), fm(f.c_plataforma), fm(f.l_rasante), fm(f.l_plataforma)])) : "<i>Sin datos de plantillado</i>"}`;
+  setTimeout(() => window.print(), 150);
+}
+
+/* ---------- eventos globales ---------- */
+function init() {
+  buildTabs(); setupGraphEvents();
+  try { const s = localStorage.getItem(KEY); if (s) P = E.mezclar(E.proyectoVacio(), JSON.parse(s)); } catch (e) {}
+  syncFields(); recalc();
+  $("#nav").addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (!b) return;
+    $$("#nav button").forEach((x) => x.classList.toggle("on", x === b)); $$("section.tab").forEach((s) => s.classList.toggle("on", s.id === "t-" + b.dataset.t));
+    window.scrollTo(0, 0); if (b.dataset.t === "grafico") setTimeout(drawGraph, 10); if (b.dataset.t === "canal") setTimeout(drawPerfil, 10); });
+  document.addEventListener("input", (ev) => {
+    const el = ev.target, pth = el.dataset && el.dataset.path;
+    if (pth && el.tagName === "INPUT") { setP(pth, NUM.has(pth) ? E.num(el.value) : el.value); if (pth === "meta.seccion") ; recalc(); }
+    else if (el.dataset && el.dataset.bm !== undefined) { const b = P.bms[+el.dataset.bm]; b[el.dataset.k] = el.dataset.k === "cota" ? E.num(el.value) : el.value; refreshSelects(); recalc(); }
+    else if (el.dataset && el.dataset.pi !== undefined) { P.curvas.pis[+el.dataset.pi][el.dataset.k] = E.num(el.value); recalc(); }
+  });
+  document.addEventListener("change", (ev) => { const el = ev.target; if (el.tagName === "SELECT" && el.dataset.path) { setP(el.dataset.path, el.value); recalc(); } });
+  $("#bm-add").onclick = () => { P.bms.push({ punto: "bm" + (P.bms.length + 1), cota: null }); renderBm(); recalc(); };
+  $("#bm-del").onclick = () => { if (P.bms.length > 1) { P.bms.pop(); renderBm(); recalc(); } };
+  $("#pi-add").onclick = () => { P.curvas.pis.push({ g: null, m: null, s: null }); renderPi(); recalc(); };
+  $("#pi-del").onclick = () => { if (P.curvas.pis.length > 1) { P.curvas.pis.pop(); if (!P.curvas.pis[+String(P.curvas.pi_sel).replace(/\D/g, "") - 1]) P.curvas.pi_sel = ""; renderPi(); recalc(); } };
+  $("#usar-pend").onclick = () => { const p = R.pendiente.pendiente; if (p === null) return toast("Complete cotas y distancia primero"); P.plantillado.pendiente = Math.round(p * 1e6) / 1e6; syncFields(); recalc(); };
+  $("#b-save").onclick = () => { descargar(new Blob([JSON.stringify(P, null, 2)], { type: "application/json" }), nombreBase() + ".json"); toast("Proyecto guardado"); };
+  $("#b-open").onclick = () => $("#f-open").click();
+  $("#f-open").onchange = (ev) => { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { try { cargar(JSON.parse(r.result)); toast("Proyecto abierto"); } catch (e) { toast("Archivo no válido"); } }; r.readAsText(f); ev.target.value = ""; };
+  $("#b-ej").onclick = () => { cargar(JSON.parse(JSON.stringify(EJEMPLO))); toast("Ejemplo cargado"); };
+  $("#b-new").onclick = () => { if (confirm("¿Empezar un proyecto vacío? Se perderán los datos no guardados.")) { cargar(E.proyectoVacio()); } };
+  $("#b-pdf").onclick = reporte; $("#b-xlsx").onclick = exportarXlsx;
+  let dp = null; window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); dp = e; $("#b-inst").hidden = false; });
+  $("#b-inst").onclick = async () => { if (dp) { dp.prompt(); dp = null; $("#b-inst").hidden = true; } };
+  window.addEventListener("resize", () => { drawGraph(); drawPerfil(); }); window.addEventListener("orientationchange", () => setTimeout(() => { drawGraph(); drawPerfil(); }, 250));
+  if ("serviceWorker" in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+document.addEventListener("DOMContentLoaded", init);
+})();
+</script>
+</body>
+</html>
