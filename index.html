@@ -71,6 +71,15 @@ tr:nth-child(even) td{background:var(--soft)}
   #reporte td{padding:3px 5px}#reporte tr:nth-child(even) td{background:#eef4f5!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #reporte .pb{page-break-before:always}@page{size:A4;margin:12mm}
 }
+
+.nota{font-size:12px;color:var(--mut);margin:6px 0 0}
+.leyenda{display:flex;flex-wrap:wrap;gap:4px 10px;margin:0 0 8px;font-size:12px}
+.lg{display:inline-flex;align-items:center;gap:5px}.lg i{display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid #0002}
+.chk{display:flex;align-items:center;gap:8px;min-height:42px;font-size:14px;color:var(--ink)!important}.chk input{width:22px;min-height:0;height:22px}
+tr.sel td{outline:2px solid var(--teal2);outline-offset:-2px}
+.pis th,.pis td{font-size:12px}.pis td input[readonly]{background:var(--soft);min-width:78px}
+.pis td input{min-width:62px}
+@media print{#reporte td{-webkit-print-color-adjust:exact;print-color-adjust:exact}#reporte .curva{page-break-inside:avoid}#reporte svg{max-width:100%;height:auto}#reporte .leyenda{font-size:9px}}
 </style>
 </head>
 <body>
@@ -89,19 +98,21 @@ tr:nth-child(even) td{background:var(--soft)}
 </nav>
 <div id="toast"></div>
 <div id="reporte"></div>
-<script>/* CanalCalc - motor de cálculo (port de las fórmulas del Excel R.CURVAS_Y_PLANTILLADO V 5.1) */
+<script>/* CanalCalc - motor de cálculo (port exacto de canalcalc_app.py: tramos y caídas, PI's, curvas en el plantillado)
+   Aritmética decimal exacta (BigInt) y redondeo al mm (mitad hacia arriba) solo en el resultado mostrado. */
 (function (root) {
 "use strict";
 const EPS_ANGULO = 0.0001;
 const SECCIONES = ["TRAPEZOIDAL", "RECTANGULAR", "TRIANGULAR", "CIRCULAR", "SEMICIRCULAR", "PARABÓLICO"];
 const DIRECCIONES = ["Ambos", "Derecha", "Izquierda"];
-const CONV_ANGULO = ["Excel: g ≤ 180° = derecha", "Teodolito: g > 180° = derecha"];
+const ESTACIONES = ["REPLANTEAR DESDE PI", "REPLANTEAR DESDE PC", "REPLANTEAR DESDE PT"];
+const PARAMS_PI = ["n_estacas", "direccion", "usar_prog", "externa", "usar_externa"];
 
 function num(x) {
   if (x === null || x === undefined || x === "") return null;
   if (typeof x === "number") return isFinite(x) ? x : null;
-  const v = parseFloat(String(x).trim().replace(",", "."));
-  return isFinite(v) && /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(String(x).trim().replace(",", ".")) ? v : null;
+  const t = String(x).trim().replace(",", ".");
+  return /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(t) && isFinite(parseFloat(t)) ? parseFloat(t) : null;
 }
 function trunc(x, dec) {
   dec = dec || 0; const f = Math.pow(10, dec); let y = x * f;
@@ -112,11 +123,26 @@ const rad = (d) => d * Math.PI / 180;
 const deg = (r) => r * 180 / Math.PI;
 const dmsADecimal = (g, m, s) => g + (m || 0) / 60 + (s || 0) / 3600;
 const round9 = (x) => Math.round(x * 1e9) / 1e9;
+
+/* ---------- decimal exacto ---------- */
+const SC = 1000000000n;                         // escala 1e9
+const D9 = (x) => BigInt(Math.round(Number(x) * 1e9));
+function redondearBig(v, escala, d) {           // v (BigInt con 'escala' decimales) -> entero con d decimales, mitad hacia arriba
+  const div = 10n ** BigInt(escala - d), neg = v < 0n, a = neg ? -v : v;
+  const q = (a + div / 2n) / div;
+  return neg ? -q : q;
+}
+const mm = (x) => Number(redondearBig(D9(x) * SC, 18, 3)) / 1000;     // redondea al milímetro
+const mm18 = (v) => Number(redondearBig(v, 18, 3)) / 1000;
+function rf(x, d) {                             // texto con d decimales (35.1355 -> "35.136")
+  d = d === undefined ? 3 : d;
+  if (x === null || x === undefined || x === "" || !isFinite(x)) return "";
+  const q = redondearBig(D9(x) * SC, 18, d), neg = q < 0n, s = (neg ? -q : q).toString().padStart(d + 1, "0");
+  return (neg ? "-" : "") + (d ? s.slice(0, -d) + "." + s.slice(-d) : s);
+}
 function formatoProgresiva(x) {
-  const v = Math.round(x * 1000) / 1000;
-  const km = Math.floor(v / 1000);
-  const resto = v - km * 1000;
-  return km + "+" + resto.toFixed(3).padStart(7, "0");
+  const v = mm(x), km = Math.floor(v / 1000), resto = v - km * 1000;
+  return km + "+" + rf(resto, 3).padStart(7, "0");
 }
 function redondeoExcel(x) { return x >= 0 ? Math.floor(x + 0.5) : -Math.floor(-x + 0.5); }
 function textoDms(g, m, s) {
@@ -125,16 +151,11 @@ function textoDms(g, m, s) {
   if (m >= 60) { m -= 60; g += 1; }
   return g + " ° " + m + " ' " + sr + ' "';
 }
-
-function calcPendiente(p) {
-  const d = p.pendiente || {};
-  const ci = num(d.cota_inicial), cf = num(d.cota_final), dist = num(d.distancia);
-  const out = { sentido: "", pendiente: null };
-  if (ci === null || cf === null) return out;
-  out.sentido = ci < cf ? "+" : ci > cf ? "-" : "No Sentido";
-  if (dist) out.pendiente = Math.abs((ci - cf) / dist);
-  return out;
+function normEstacion(v) {
+  const t = String(v || "PI").trim().toUpperCase().slice(-2);
+  return ["PI", "PC", "PT"].includes(t) ? t : "PI";
 }
+
 function cotaBm(p, nombre) {
   if (!nombre) return null;
   for (const b of (p.bms || [])) if (String(b.punto || "").trim() === String(nombre).trim()) return num(b.cota);
@@ -142,7 +163,7 @@ function cotaBm(p, nombre) {
 }
 function generarProgresivas(ini, fin, cada, maxFilas) {
   maxFilas = maxFilas || 20000;
-  if (cada <= 0) throw new Error("'PLAN. A CADA' debe ser mayor que 0");
+  if (cada <= 0) throw new Error("'Plantillar cada' debe ser mayor que 0");
   if (fin < ini) throw new Error("La progresiva final debe ser mayor o igual a la inicial");
   const prog = [round9(ini)];
   let sig = Math.ceil(round9(ini / cada)) * cada;
@@ -155,41 +176,103 @@ function generarProgresivas(ini, fin, cada, maxFilas) {
   }
   return prog;
 }
+
+/* ---------- tramos y caídas verticales ---------- */
+function filasTramos(p) {
+  const d = p.plantillado || {};
+  let filas = (d.tramos || []).filter((t) => t && typeof t === "object").map((t) => Object.assign({}, t));
+  if (!filas.length) filas = [{ fin: d.prog_fin }];
+  const f0 = filas[0], vacio = (v) => v === undefined || v === null || v === "";
+  if (vacio(f0.ini)) f0.ini = d.prog_ini;
+  if (vacio(f0.cota)) f0.cota = d.cota_rasante;
+  if (vacio(f0.fin) && filas.length === 1) f0.fin = d.prog_fin;
+  if (vacio(f0.h)) f0.h = d.h_canal;
+  filas.forEach((f) => { if (vacio(f.s)) f.s = d.pendiente; });
+  return filas;
+}
+function recorrerTramos(p) {
+  const segs = [], tabla = [];
+  let a = null, c = null, hAnt = null, ok = true;                      // a (BigInt 1e9), c (BigInt 1e18)
+  filasTramos(p).forEach((t, i) => {
+    const fin = num(t.fin), sp = num(t.s), caida = num(t.caida);
+    let h = num(t.h); h = h === null ? hAnt : h; hAnt = h;
+    if (i === 0) {
+      const a0 = num(t.ini), c0 = num(t.cota);
+      a = a0 === null ? null : D9(a0); c = c0 === null ? null : D9(c0) * SC;
+    }
+    const fila = { ini: a === null ? null : Number(a) / 1e9, fin: fin, s: sp, c_a: c === null ? null : Number(redondearBig(c, 18, 9)) / 1e9, c_b: null, caida: caida, h: h };
+    tabla.push(fila);
+    if (!ok || a === null || c === null || fin === null || sp === null || D9(fin) <= a) { ok = false; return; }
+    const cFin = c - (D9(fin) - a) * D9(sp);
+    const cA9 = redondearBig(c, 18, 9), cB9 = redondearBig(cFin, 18, 9);
+    fila.c_b = Number(cB9) / 1e9;
+    segs.push({ a: Number(a) / 1e9, b: fin, c_a: Number(cA9) / 1e9, s: sp, c_b: fila.c_b, caida: caida || 0, h: h, _a9: a, _ca9: cA9, _cb9: cB9 });
+    a = D9(fin); c = cFin - D9(caida || 0) * SC;
+  });
+  return { segs: segs, tabla: tabla };
+}
+const tramosModelo = (p) => { const r = recorrerTramos(p).segs; return r.length ? r : null; };
+
+function rasanteFull(segs, prog, arriba) {       // BigInt (escala 1e18): cota SIN redondear
+  for (let k = 0; k < segs.length; k++) {
+    const sg = segs[k];
+    const lim = arriba ? prog <= sg.b + 1e-9 : prog < sg.b - 1e-9;
+    if (lim || k === segs.length - 1) return sg._ca9 * SC - (D9(prog) - sg._a9) * D9(sg.s);
+  }
+  return segs[segs.length - 1]._cb9 * SC;
+}
+function cotasPunto(segs, prog, h, hi, arriba) {
+  const r = rasanteFull(segs, prog, arriba);
+  const pl = h === null || h === undefined ? null : r + D9(h) * SC;
+  return { ras: mm18(r), plat: pl === null ? null : mm18(pl),
+    lR: hi === null || hi === undefined ? null : mm18(D9(hi) * SC - r),
+    lP: hi === null || hi === undefined || pl === null ? null : mm18(D9(hi) * SC - pl) };
+}
+
 function calcPlantillado(p) {
   const d = p.plantillado || {};
-  const pendiente = num(d.pendiente), rasante0 = num(d.cota_rasante), h = num(d.h_canal), cada = num(d.cada);
-  const ini = num(d.prog_ini), fin = num(d.prog_fin), lectura = num(d.lectura_atras);
-  const bm = cotaBm(p, d.bm_sel);
-  const out = { bm_cota: bm, hi: null, filas: [], avisos: [] };
-  if (bm !== null && lectura !== null) out.hi = bm + lectura;
+  const cada = num(d.cada), lectura = num(d.lectura_atras), bm = cotaBm(p, d.bm_sel);
+  const out = { bm_cota: bm, hi: null, filas: [], avisos: [], tramos: [] };
+  const segs = tramosModelo(p);
+  let ini = null, fin = null;
+  if (segs) { ini = segs[0].a; fin = segs[segs.length - 1].b; }
+  if (bm !== null && lectura !== null) out.hi = mm(bm + lectura);
   else out.avisos.push("Elija el BM y escriba la LECTURA ATRÁS para obtener las lecturas de mira.");
-  if ([pendiente, rasante0, ini, fin, cada].some((v) => v === null)) {
-    out.avisos.push("Complete pendiente, cota rasante, progresivas y 'plan. a cada' para generar la tabla.");
-    return out;
-  }
+  if (!segs || cada === null) { out.avisos.push("Complete el tramo 1 (progresivas, pendiente y cota inicial) y 'plantillar cada' para generar la tabla."); return out; }
+  out.tramos = segs;
   let progs;
   try { progs = generarProgresivas(ini, fin, cada); } catch (e) { out.avisos.push(e.message); return out; }
-  const hi = out.hi; let ras = rasante0, prev = progs[0];
-  progs.forEach((g, i) => {
-    if (i > 0) ras = ras - (g - prev) * pendiente;
-    prev = g;
-    const plat = h !== null ? ras + h : null;
-    const lR = hi !== null ? hi - ras : null;
-    const lP = hi !== null && plat !== null ? hi - plat : null;
-    out.filas.push({ progresiva: g, texto: formatoProgresiva(g), s: pendiente, h_canal: h, c_rasante: ras,
-      c_plataforma: plat, l_rasante: lR, l_plataforma: lP, check: lR !== null ? "BIEN" : null });
+  const quiebres = segs.slice(0, -1).map((s) => s.b).filter((b) => ini + 1e-9 < b && b < fin - 1e-9);
+  const pos = progs.filter((g) => !quiebres.some((q) => Math.abs(g - q) < 1e-6)).map((g) => [g, 1, null]);
+  segs.slice(0, -1).forEach((sg) => {
+    const q = sg.b; if (!quiebres.includes(q)) return;
+    if (Math.abs(sg.caida) > 1e-12) { pos.push([q, 0, ["arriba", sg.caida]]); pos.push([q, 2, ["abajo", sg.caida]]); }
+    else pos.push([q, 0, ["cambio", 0]]);
+  });
+  pos.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  const hi = out.hi;
+  pos.forEach(([g, , ev]) => {
+    const arriba = !!(ev && (ev[0] === "arriba" || ev[0] === "cambio"));
+    let sg = segs.find((x) => g < x.b - 1e-9) || segs[segs.length - 1];
+    if (arriba) sg = segs.find((x) => g <= x.b + 1e-9);
+    const h = sg.h === undefined ? null : sg.h;
+    const c = cotasPunto(segs, g, h, hi, arriba);
+    let obs = "";
+    if (ev) obs = ev[0] === "arriba" ? "CAÍDA " + rf(ev[1], 3) + " m · ARRIBA" : ev[0] === "abajo" ? "CAÍDA " + rf(ev[1], 3) + " m · ABAJO" : "CAMBIO DE PENDIENTE";
+    out.filas.push({ progresiva: g, texto: formatoProgresiva(g), s: sg.s, h_canal: h, c_rasante: c.ras, c_plataforma: c.plat,
+      l_rasante: c.lR, l_plataforma: c.lP, obs: obs, evento: ev ? ev[0] : "" });
   });
   return out;
 }
+
+/* ---------- PI's y curvas ---------- */
 function listaPis(p) {
-  const c = p.curvas || {}; const res = [];
-  const inv = c.convencion === CONV_ANGULO[1];
-  (c.pis || []).forEach((pi, i) => {
+  const res = [];
+  ((p.curvas || {}).pis || []).forEach((pi, i) => {
     const g = num(pi.g), m = num(pi.m), s = num(pi.s);
     if (g === null) return;
     const y = dmsADecimal(g, m || 0, s || 0);
-    const d = g <= 180 ? "D" : "I";
-    res.push({ etiqueta: "PI - " + (i + 1), g: g, m: m || 0, s: s || 0, decimal: y, sentido: inv ? (d === "D" ? "I" : "D") : d });
+    res.push({ etiqueta: "PI - " + (i + 1), g: g, m: m || 0, s: s || 0, decimal: y, sentido: g <= 180 ? "D" : "I", prog: num(pi.prog), radio: num(pi.radio) });
   });
   return res;
 }
@@ -210,18 +293,28 @@ function estacaAngulos(L) {
   const ah = (((ae - af) * 60) - ag) * 60;
   return { der: textoDms(z, aa, ab), izq: textoDms(af, ag, ah), der_dec: ac };
 }
+function piParam(p, etiqueta, clave, defecto) {
+  const gen = p.curvas || {};
+  const i = parseInt(String(etiqueta).split("-")[1], 10) - 1;
+  const d = (gen.pis || [])[i];
+  if (!d || !isFinite(i)) return gen[clave] === undefined ? defecto : gen[clave];
+  return clave in d ? d[clave] : (gen[clave] === undefined ? defecto : gen[clave]);
+}
 function calcCurva(p) {
-  const c = p.curvas || {};
+  const c = Object.assign({}, p.curvas || {});
   const out = { pis: listaPis(p), avisos: [], elementos: null, estacas: [] };
-  const sel = out.pis.find((x) => x.etiqueta === c.pi_sel);
+  const piSel = c.pi_sel;
+  const sel = out.pis.find((x) => x.etiqueta === piSel);
   if (!sel) { out.avisos.push("Seleccione un PI para calcular los elementos de curva."); return out; }
   out.pi_elegido = sel;
+  PARAMS_PI.forEach((k) => { c[k] = piParam(p, piSel, k, c[k]); });
   const dfl = deflexion(sel.decimal); out.deflexion = dfl;
   const delta = dfl.decimal, mitad = rad(delta / 2);
-  const externa = num(c.externa);
+  const externa = c.usar_externa ? num(c.externa) : null;
   out.radio_segun_externa = externa && Math.cos(mitad) ? externa / (sec(mitad) - 1) : null;
-  const R = num(c.radio), piProg = num(c.pi_prog);
-  if (R === null || piProg === null) { out.avisos.push("Ingrese la progresiva del PI y el radio."); return out; }
+  const R = sel.radio !== null ? sel.radio : num(c.radio);
+  const piProg = sel.prog !== null ? sel.prog : num(c.pi_prog);
+  if (R === null || piProg === null) { out.avisos.push("Complete la Progresiva y el Radio de " + sel.etiqueta + " en la tabla de PI's."); return out; }
   const T = trunc(R * Math.tan(mitad), 5);
   const LC = 2 * R * Math.sin(mitad), L = 2 * Math.PI * R * (delta / 360);
   const E = R * (sec(mitad) - 1), M = R * (1 - Math.cos(mitad));
@@ -230,59 +323,141 @@ function calcCurva(p) {
     PT_texto: formatoProgresiva(PT), delta_decimal: delta, radio: R, pi_prog: piProg };
   let n = c.n_estacas; n = num(n) ? Math.trunc(num(n)) : null;
   if (!n || n < 1) { out.avisos.push("Indique el N° de estacas para el replanteo de la curva."); return out; }
-  const direccion = c.direccion || "Derecha", sep = L / n;
-  const pl = p.plantillado || {};
-  const pend = num(pl.pendiente) || 0;
-  const hi = calcPlantillado(p).hi, progCota = num(c.prog_cota);
-  let cotaProg = null;
-  if (progCota !== null) {
-    const r0 = num(pl.cota_rasante), ini = num(pl.prog_ini);
-    if (r0 !== null && ini !== null) cotaProg = r0 - (progCota - ini) * pend;
-  }
-  let cota = null;
-  if (cotaProg !== null) cota = cotaProg - ((PC - progCota) * pend);
+  const direccion = c.direccion || "Derecha", estObs = normEstacion(c.estacion);
+  const lado = direccion === "Derecha" ? "D" : direccion === "Izquierda" ? "I" : sel.sentido;
+  out.estacion = estObs;
+  const sep = L / n;
+  const segs = tramosModelo(p);
+  const hi = calcPlantillado(p).hi;
+  const usarCotas = c.usar_prog !== undefined && c.usar_prog !== null ? !!c.usar_prog : num(c.prog_cota) !== null;
+  const dentro = !!segs && segs[0].a - 1e-9 <= PC && PT <= segs[segs.length - 1].b + 1e-9;
+  const conCotas = usarCotas && dentro;
+  out.mostrar_cotas = usarCotas;
+  if (usarCotas && !dentro) out.avisos.push("El PT (" + formatoProgresiva(PT) + ") o el PC (" + formatoProgresiva(PC) + ") queda fuera del plantillado: no se muestran cotas ni lecturas.");
   const ests = [];
   for (let i = 0; i <= n; i++) {
-    const j = i * sep; let dist, ang, etq;
-    if (i === 0) { dist = T; ang = 0; etq = "PC"; }
-    else {
-      const w = j * 180 / (2 * Math.PI * R);
-      const x = 2 * R * Math.sin(rad(w));
-      dist = Math.sqrt(T * T + x * x - 2 * T * x * Math.cos(rad(w)));
-      const arg = (T * T + dist * dist - x * x) / (2 * T * dist);
-      ang = deg(Math.acos(Math.max(-1, Math.min(1, arg))));
-      etq = i;
-      cota = cota !== null ? cota - (j - ests[ests.length - 1].l) * pend : null;
+    const j = i * sep, etq = i === 0 ? "PC" : i;
+    const progEst = mm(PC + j);
+    const cotaF = conCotas ? rasanteFull(segs, progEst, false) : null;
+    const cota = cotaF !== null ? mm18(cotaF) : null;
+    let dist, ang;
+    if (estObs === "PI") {
+      if (i === 0) { dist = T; ang = 0; }
+      else {
+        const w = j * 180 / (2 * Math.PI * R), x = 2 * R * Math.sin(rad(w));
+        dist = Math.sqrt(T * T + x * x - 2 * T * x * Math.cos(rad(w)));
+        const arg = (T * T + dist * dist - x * x) / (2 * T * dist);
+        ang = deg(Math.acos(Math.max(-1, Math.min(1, arg))));
+      }
+    } else {
+      const arco = estObs === "PC" ? j : L - j;
+      ang = deg(Math.max(arco, 0) / (2 * R));
+      dist = 2 * R * Math.sin(rad(ang));
     }
     const at = estacaAngulos(ang);
+    if (estObs !== "PI" && ang < 1e-12) at.izq = at.der;
     const esPt = i > 0 && Math.abs(j - L) <= 1e-12 + 1e-12 * Math.abs(L);
-    ests.push({ estaca: etq, l: j, distancia: dist, grados: ang,
-      g_derecho: i === 0 || direccion !== "Izquierda" ? at.der : "",
-      g_izquierdo: i === 0 || direccion !== "Derecha" ? at.izq : "",
-      cota: cota, lectura: hi !== null && cota !== null ? hi - cota : null,
-      punto: i === 0 ? "PC - " + formatoProgresiva(PC) : (esPt ? "PT - " + formatoProgresiva(PT) : ""),
-      check: i > 0 ? (Math.abs(at.der_dec - sel.decimal) < 1e-12 ? "✓" : " ") : " " });
+    let vd, vi, chk;
+    if (estObs === "PI") {
+      vd = i === 0 || direccion !== "Izquierda"; vi = i === 0 || direccion !== "Derecha";
+      chk = i > 0 ? (Math.abs(at.der_dec - sel.decimal) < 1e-12 ? "✓" : " ") : " ";
+    } else {
+      const giraDer = (lado === "D") === (estObs === "PC"); vd = giraDer; vi = !giraDer;
+      const lejano = estObs === "PC" ? i === n : i === 0;
+      chk = lejano && Math.abs(ang - delta / 2) < 1e-9 ? "✓" : " ";
+    }
+    const lectura = hi !== null && cotaF !== null ? mm18(D9(hi) * SC - cotaF) : null;
+    ests.push({ estaca: etq, l: j, progresiva: progEst, distancia: dist, grados: ang, g_derecho: vd ? at.der : "", g_izquierdo: vi ? at.izq : "",
+      cota: cota, lectura: lectura, punto: i === 0 ? "PC - " + formatoProgresiva(PC) : (esPt ? "PT - " + formatoProgresiva(PT) : ""), check: chk });
   }
-  out.estacas = ests; out.separacion = sep; out.cota_pc = ests[0].cota;
-  out.progresiva_cota = progCota; out.cota_progresiva = cotaProg;
+  out.estacas = ests;
+  if (estObs === "PI") out.instruccion = "Aparato en el PI: visar al PC con 0°00'00\" y leer el ángulo de cada estaca; medir la distancia desde el PI.";
+  else {
+    const giro = (lado === "D") === (estObs === "PC") ? "derecha" : "izquierda";
+    out.instruccion = "Aparato en el " + estObs + ": visar al PI con 0°00'00\", girar a la " + giro + " la deflexión de cada estaca y medir la distancia (cuerda) desde el " + estObs + ". La estaca del otro extremo debe dar Δ/2 = " + rf(delta / 2, 4) + "°.";
+  }
+  out.separacion = sep; out.cota_pc = ests[0].cota;
   return out;
 }
-function calcularTodo(p) { return { pendiente: calcPendiente(p), plantillado: calcPlantillado(p), curva: calcCurva(p) }; }
+function calcReplanteo(p, pl, cv) {
+  const c = p.curvas || {};
+  let prog = num(c.prog_cota), origen = "manual";
+  if (prog === null) { const e = cv.elementos; prog = e ? e.PC : null; origen = "PC"; }
+  const out = { prog: prog, origen: origen, c_rasante: null, c_plataforma: null, l_rasante: null, l_plataforma: null, aviso: "" };
+  const segs = tramosModelo(p);
+  if (prog === null || !segs) return out;
+  const sh = segs.find((sg) => prog < sg.b - 1e-9) || segs[segs.length - 1], h = sh.h === undefined ? null : sh.h;
+  const ini = segs[0].a, fin = segs[segs.length - 1].b;
+  if (prog < ini - 1e-9 || prog > fin + 1e-9) { out.aviso = "La progresiva " + formatoProgresiva(prog) + " está fuera del plantillado (" + formatoProgresiva(ini) + " a " + formatoProgresiva(fin) + "): no hay datos."; return out; }
+  const k = cotasPunto(segs, prog, h, pl.hi);
+  out.c_rasante = k.ras; out.c_plataforma = k.plat; out.l_rasante = k.lR; out.l_plataforma = k.lP;
+  return out;
+}
+function curvasCompletas(p) {
+  return listaPis(p).filter((x) => x.prog !== null && x.radio !== null && num(piParam(p, x.etiqueta, "n_estacas")) && Math.trunc(num(piParam(p, x.etiqueta, "n_estacas"))) >= 1);
+}
+function conPiSel(p, etq) { const q = JSON.parse(JSON.stringify(p)); q.curvas.pi_sel = etq; return q; }
+function insertarCurvaEnPlantillado(p, pl) {
+  if (!(p.plantillado || {}).ver_curva) return;
+  const segs = pl.tramos || [];
+  if (!segs.length) return;
+  const ini = segs[0].a, fin = segs[segs.length - 1].b, hi = pl.hi, filas = pl.filas;
+  const completas = curvasCompletas(p);
+  if (!completas.length) { pl.avisos.push("Ningún PI tiene todos sus datos (G°, progresiva, radio y N° de estacas) para mostrar su replanteo en la tabla."); return; }
+  completas.forEach((x) => {
+    const c2 = calcCurva(conPiSel(p, x.etiqueta)), e = c2.elementos, ests = c2.estacas || [];
+    if (!(e && ests.length)) return;
+    if (e.PC < ini - 1e-9 || e.PT > fin + 1e-9) { pl.avisos.push("La curva " + x.etiqueta + " (PC " + formatoProgresiva(e.PC) + " - PT " + formatoProgresiva(e.PT) + ") queda fuera del plantillado: no se agregó a la tabla."); return; }
+    ests.forEach((st, k) => {
+      const g = st.progresiva, nombre = k === 0 ? "PC" : (k === ests.length - 1 ? "PT" : "ESTACA " + st.estaca);
+      const obs = "CURVA " + x.etiqueta + " · " + nombre;
+      const previas = filas.filter((f) => Math.abs(f.progresiva - g) < 1e-6);
+      if (previas.length) { const u = previas[previas.length - 1]; u.obs = (u.obs ? u.obs + " · " : "") + obs; return; }
+      const sg = segs.find((y) => g < y.b - 1e-9) || segs[segs.length - 1], h = sg.h === undefined ? null : sg.h;
+      const k2 = cotasPunto(segs, g, h, hi);
+      filas.push({ progresiva: g, texto: formatoProgresiva(g), s: sg.s, h_canal: h, c_rasante: k2.ras, c_plataforma: k2.plat, l_rasante: k2.lR, l_plataforma: k2.lP, obs: obs, evento: "curva" });
+    });
+  });
+  filas.forEach((f, i) => { f._i = i; });
+  filas.sort((a, b) => a.progresiva - b.progresiva || a._i - b._i);
+}
+function tablaElementos(p) {
+  const filas = [];
+  listaPis(p).forEach((x) => {
+    if (x.prog === null || x.radio === null) return;
+    const c2 = calcCurva(conPiSel(p, x.etiqueta)), el = c2.elementos, d = c2.deflexion;
+    if (el && d) filas.push({ pi: x.etiqueta, dms: textoDms(d.g, d.m, d.s).replace(/ /g, ""), R: el.radio, T: el.T, LC: el.LC, L: el.L, E: el.E, M: el.M, PC: el.PC_texto, PI: el.pi_texto, PT: el.PT_texto });
+  });
+  return filas;
+}
+function calcularTodo(p) {
+  const pl = calcPlantillado(p), cv = calcCurva(p);
+  insertarCurvaEnPlantillado(p, pl);
+  return { plantillado: pl, curva: cv, replanteo: calcReplanteo(p, pl, cv) };
+}
 function ladoDe(p, cv) {
-  const dr = (p.curvas || {}).direccion;
+  const sel = cv && cv.pi_elegido;
+  const dr = sel ? piParam(p, sel.etiqueta, "direccion") : (p.curvas || {}).direccion;
   if (dr === "Izquierda") return "I";
   if (dr === "Derecha") return "D";
-  return cv && cv.pi_elegido ? cv.pi_elegido.sentido : "D";
+  return sel ? sel.sentido : "D";
 }
+function etiquetaFila(obs) {
+  obs = obs || "";
+  if (obs.startsWith("CAÍDA")) return obs.includes("ARRIBA") ? "cai_arriba" : "cai_abajo";
+  if (obs.startsWith("CAMBIO")) return "cambio";
+  if (obs.startsWith("CURVA")) return /(PC|PT)$/.test(obs) ? "cur_pc" : "cur_est";
+  return "";
+}
+const COLORES_FILA = { odd: "#EAF3F5", cai_arriba: "#FBE0B8", cai_abajo: "#F7C98F", cambio: "#E6DDF5", cur_pc: "#8CCB5E", cur_est: "#DDF59A" };
 function proyectoVacio() {
-  const pis = []; for (let i = 0; i < 5; i++) pis.push({ g: null, m: null, s: null });
+  const pis = []; for (let i = 0; i < 5; i++) pis.push({ g: null, m: null, s: null, prog: null, radio: null, n_estacas: null });
   const bms = []; for (let i = 1; i <= 5; i++) bms.push({ punto: "bm" + i, cota: null });
   return {
     meta: { proyecto: "", fecha: "", ubicacion: "", datum: "WGS-84", zona: "19L", orografia: "", cliente: "", aa: "", seccion: "RECTANGULAR", tramo: "I" },
-    pendiente: { cota_inicial: null, cota_final: null, distancia: null },
     bms: bms,
-    plantillado: { bm_sel: "", lectura_atras: null, pendiente: null, cota_rasante: null, h_canal: null, cada: 10, prog_ini: null, prog_fin: null },
-    curvas: { pis: pis, pi_sel: "", pi_prog: null, radio: null, externa: null, n_estacas: null, direccion: "Ambos", prog_cota: null, convencion: CONV_ANGULO[0] }
+    plantillado: { bm_sel: "", lectura_atras: null, pendiente: null, cota_rasante: null, h_canal: null, cada: 10, tramos: [{}], ver_curva: false },
+    curvas: { pis: pis, pi_sel: "", pi_prog: null, radio: null, externa: null, usar_externa: false, n_estacas: null, direccion: "Ambos", prog_cota: null, usar_prog: false, estacion: ESTACIONES[0] }
   };
 }
 function mezclar(base, extra) {
@@ -294,8 +469,9 @@ function mezclar(base, extra) {
   }
   return extra;
 }
-const api = { num, trunc, formatoProgresiva, calcPendiente, calcPlantillado, calcCurva, calcularTodo, listaPis, deflexion, ladoDe,
-  proyectoVacio, mezclar, SECCIONES, DIRECCIONES, CONV_ANGULO, generarProgresivas, rad, deg };
+const api = { num, trunc, mm, rf, formatoProgresiva, calcPlantillado, calcCurva, calcReplanteo, calcularTodo, listaPis, deflexion, ladoDe, piParam,
+  recorrerTramos, filasTramos, tablaElementos, curvasCompletas, etiquetaFila, COLORES_FILA, textoDms, normEstacion,
+  proyectoVacio, mezclar, SECCIONES, DIRECCIONES, ESTACIONES, generarProgresivas, rad, deg };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Engine = api;
 })(typeof self !== "undefined" ? self : this);
 
@@ -318,8 +494,10 @@ function geometriaCurva(cv, lado) {
   const L = R * 2 * a, arco = [];
   for (let i = 0; i <= 80; i++) arco.push(enArco(L * i / 80));
   const estacas = (cv.estacas || []).map((s) => [s.estaca, enArco(s.l), s.l]);
-  return { R, delta: dd, a, sgn, LC, T, L, E: e.E, M: e.M, PC: P(0, 0), PT: P(LC, 0), PI: P(LC / 2, h), Pm: P(LC / 2, R * (1 - Math.cos(a))),
-    Pc: P(LC / 2, 0), O: P(O[0], O[1]), arco, estacas, enArco, elem: e, pi_etq: sel.etiqueta, dms: cv.deflexion };
+  const g = { R, delta: dd, a, sgn, LC, T, L, E: e.E, M: e.M, PC: P(0, 0), PT: P(LC, 0), PI: P(LC / 2, h), Pm: P(LC / 2, R * (1 - Math.cos(a))),
+    Pc: P(LC / 2, 0), O: P(O[0], O[1]), arco, estacas, enArco, elem: e, pi_etq: sel.etiqueta, dms: cv.deflexion, obs_nombre: cv.estacion || "PI" };
+  g.OBS = { PI: g.PI, PC: g.PC, PT: g.PT }[g.obs_nombre] || g.PI;
+  return g;
 }
 function dmsTxt(d) { return d ? d.g + "°" + String(d.m).padStart(2, "0") + "'" + d.s.toFixed(1).padStart(4, "0") + '"' : ""; }
 function escalaBonita(m) {
@@ -435,7 +613,7 @@ function dibujarCurva(be, W, H, g, o) {
   be.line([S(PI), S(extFin)], COL.tan, 1, true);
   be.line([S(PI), S(Pm)], COL.E, 2); be.line([S(Pm), S(Pc)], COL.M, 2); be.line([S(PC), S(PT)], COL.LC, 1.6);
   if (o.lineasPI && o.estacas)
-    g.estacas.forEach(([etq, p, s]) => { if (etq !== "PC" && s > 1e-9 && Math.abs(s - g.L) > 1e-9) be.line([S(PI), S(p)], "#AEBBC0", 1, true); });
+    g.estacas.forEach(([etq, p, s]) => { if (etq !== "PC" && s > 1e-9 && Math.abs(s - g.L) > 1e-9) be.line([S(g.OBS), S(p)], "#AEBBC0", 1, true); });
   be.line(g.arco.map(S), COL.curva, 3);
 
   cota(PC, PI, [-Math.sin(a), sgn * Math.cos(a)], 26, "T = " + el.T.toFixed(3), COL.T);
@@ -520,44 +698,59 @@ function zip(files) {
 }
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 function colName(i) { let s = ""; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
-function sheetXml(rows) {
-  const r = rows.map((row, ri) => `<row r="${ri + 1}">` + row.map((v, ci) => {
-    if (v === null || v === undefined || v === "") return "";
+function sheetXml(rows, fillIdx) {
+  const r = rows.map((row, ri) => `<row r="${ri + 1}">` + row.map((cell, ci) => {
+    let v = cell, st = "";
+    if (cell && typeof cell === "object") { v = cell.v; if (cell.fill) st = ` s="${fillIdx(cell.fill)}"`; }
     const ref = colName(ci) + (ri + 1);
-    return typeof v === "number" && isFinite(v) ? `<c r="${ref}"><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`;
+    if (v === null || v === undefined || v === "") return st ? `<c r="${ref}"${st}/>` : "";
+    return typeof v === "number" && isFinite(v) ? `<c r="${ref}"${st}><v>${v}</v></c>` : `<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`;
   }).join("") + "</row>").join("");
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${r}</sheetData></worksheet>`;
 }
 function xlsx(hojas) { // hojas: [[nombre, filas]]
-  const f = [];
-  f.push(["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${hojas.map((h, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`]);
+  const f = [], fills = [];
+  const fillIdx = (hex) => { let i = fills.indexOf(hex); if (i < 0) { fills.push(hex); i = fills.length - 1; } return i + 1; };
+  const hojasXml = hojas.map((h) => sheetXml(h[1], fillIdx));
+  f.push(["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${hojas.map((h, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`]);
   f.push(["_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`]);
   f.push(["xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${hojas.map((h, i) => `<sheet name="${esc(h[0])}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`]);
-  f.push(["xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${hojas.map((h, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}</Relationships>`]);
-  hojas.forEach((h, i) => f.push([`xl/worksheets/sheet${i + 1}.xml`, sheetXml(h[1])]));
+  f.push(["xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${hojas.map((h, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${hojas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`]);
+  hojas.forEach((h, i) => f.push([`xl/worksheets/sheet${i + 1}.xml`, hojasXml[i]]));
+  f.push(["xl/styles.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="${fills.length + 2}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fills.map((c) => `<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/><bgColor indexed="64"/></patternFill></fill>`).join("")}</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${fills.length + 1}"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>${fills.map((c, i) => `<xf numFmtId="0" fontId="0" fillId="${i + 2}" borderId="0" xfId="0" applyFill="1"/>`).join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`]);
   return zip(f);
 }
 root.XlsxMin = { xlsx };
 if (typeof module !== "undefined" && module.exports) module.exports = { xlsx, zip };
 })(typeof self !== "undefined" ? self : this);
 
-const EJEMPLO = {"meta": {"proyecto": "Proyecto de ejemplo", "fecha": "", "ubicacion": "Puno", "datum": "WGS-84", "zona": "19L", "orografia": "Llana", "cliente": "", "aa": "", "seccion": "RECTANGULAR", "tramo": "I"}, "pendiente": {"cota_inicial": 20.337, "cota_final": 19.001, "distancia": 534.234}, "bms": [{"punto": "bm1", "cota": 0}, {"punto": "bm2", "cota": 3939.966}, {"punto": "bm3", "cota": 0}, {"punto": "bm4", "cota": 3936.837}, {"punto": "bm5", "cota": 3936.677}, {"punto": "bm6", "cota": 3935.446}, {"punto": "bm7", "cota": 3934.735}, {"punto": "bm8", "cota": 3934.072}, {"punto": "bm9", "cota": 3932.851}, {"punto": "bm10", "cota": 3932.306}, {"punto": "pa356", "cota": 3939.111}], "plantillado": {"bm_sel": "pa356", "lectura_atras": 1.152, "pendiente": 0.0025, "cota_rasante": 3939.501, "h_canal": 0.3, "cada": 10, "prog_ini": 96.5, "prog_fin": 501.263}, "curvas": {"pis": [{"g": 196, "m": 15, "s": 23}, {"g": 150, "m": 26, "s": 35}, {"g": 174, "m": 36, "s": 26}, {"g": 210, "m": 23, "s": 47}, {"g": 55, "m": 0, "s": 0}, {"g": 36, "m": 45, "s": 45}, {"g": 117, "m": 0, "s": 10}, {"g": 128, "m": 25, "s": 50}, {"g": 180, "m": 53, "s": 0}, {"g": 195, "m": 1, "s": 0}, {"g": 236, "m": 0, "s": 1}, {"g": 131, "m": 3, "s": 0}, {"g": 124, "m": 15, "s": 52}, {"g": 166, "m": 6, "s": 23}, {"g": 120, "m": 42, "s": 36}, {"g": 199, "m": 23, "s": 13}, {"g": 155, "m": 0, "s": 0}, {"g": 133, "m": 10, "s": 34}], "pi_sel": "PI - 4", "pi_prog": 207.275, "radio": 30, "externa": 0.85, "n_estacas": 7, "direccion": "Derecha", "prog_cota": 150, "convencion": "Excel: g ≤ 180° = derecha"}};
+const EJEMPLO = {"meta": {"proyecto": "Ejemplo", "fecha": "", "ubicacion": "Puno", "datum": "WGS-84", "zona": "19L", "orografia": "Llana", "cliente": "", "aa": "", "seccion": "RECTANGULAR", "tramo": "I"}, "bms": [{"punto": "bm1", "cota": 0}, {"punto": "bm2", "cota": 3939.966}, {"punto": "bm3", "cota": 0}, {"punto": "bm4", "cota": 3936.837}, {"punto": "bm5", "cota": 3936.677}, {"punto": "bm6", "cota": 3935.446}, {"punto": "bm7", "cota": 3934.735}, {"punto": "bm8", "cota": 3934.072}, {"punto": "bm9", "cota": 3932.851}, {"punto": "bm10", "cota": 3932.306}, {"punto": "pa356", "cota": 3939.111}], "plantillado": {"bm_sel": "pa356", "lectura_atras": 1.152, "pendiente": null, "cota_rasante": null, "h_canal": null, "cada": 10, "prog_ini": null, "prog_fin": null, "tramos": [{"fin": 501.263, "s": 0.0025, "caida": null, "h": 0.3, "ini": 96.5, "cota": 3939.501}, {"fin": 1115.0, "s": 0.0035, "caida": 1.0, "h": 0.2}, {"fin": 1500.0, "s": 0.0025, "caida": null, "h": 0.3}], "ver_curva": true}, "curvas": {"pis": [{"g": 196.0, "m": 15.0, "s": 23.0, "prog": 150.0, "radio": 10.0, "n_estacas": 5.0, "usar_prog": true}, {"g": 150.0, "m": 26.0, "s": 35.0, "prog": 175.0, "radio": 5.0, "n_estacas": 3.0}, {"g": 174.0, "m": 36.0, "s": 26.0, "prog": null, "radio": null, "n_estacas": null}, {"g": 210.0, "m": 23.0, "s": 47.0, "prog": 207.275, "radio": 5.0, "n_estacas": 7.0, "direccion": "Ambos", "usar_prog": false, "usar_externa": false, "externa": 0.85}, {"g": 55.0, "m": 0.0, "s": 0.0, "prog": null, "radio": null, "n_estacas": null}, {"g": 150.0, "m": 45.0, "s": 45.0, "prog": 1200.0, "radio": 10.0, "n_estacas": 7.0, "usar_prog": true}, {"g": 117.0, "m": 0.0, "s": 10.0, "prog": null, "radio": null, "n_estacas": null}, {"g": 128.0, "m": 25.0, "s": 50.0, "prog": null, "radio": null, "n_estacas": null}, {"g": 180.0, "m": 53.0, "s": 0.0, "prog": null, "radio": null, "n_estacas": null}, {"g": 195.0, "m": 1.0, "s": 0.0, "prog": null, "radio": null, "n_estacas": null}, {"g": 236.0, "m": 0.0, "s": 1.0, "prog": null, "radio": null, "n_estacas": null}, {"g": 131.0, "m": 3.0, "s": 0.0, "prog": null, "radio": null, "n_estacas": null}, {"g": 124.0, "m": 15.0, "s": 52.0, "prog": null, "radio": null, "n_estacas": null}, {"g": 166.0, "m": 6.0, "s": 23.0, "prog": null, "radio": null, "n_estacas": null}, {"g": 120.0, "m": 42.0, "s": 36.0, "prog": null, "radio": null, "n_estacas": null}, {"g": 199.0, "m": 23.0, "s": 13.0, "prog": null, "radio": null, "n_estacas": null}, {"g": 155.0, "m": 0.0, "s": 0.0, "prog": null, "radio": null, "n_estacas": null}, {"g": 133.0, "m": 10.0, "s": 34.0, "prog": null, "radio": null, "n_estacas": null}], "pi_sel": "PI - 6", "pi_prog": 207.275, "radio": 30, "externa": null, "usar_externa": false, "n_estacas": null, "direccion": "Ambos", "prog_cota": 1197.392, "usar_prog": false, "estacion": "REPLANTEAR DESDE PI"}};
 
-/* CanalCalc móvil - interfaz */
+/* CanalCalc móvil - interfaz (misma lógica que la versión de escritorio) */
 (function () {
 "use strict";
 const E = Engine, D = Draw;
 const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
-const NUM = new Set(["pendiente.cota_inicial", "pendiente.cota_final", "pendiente.distancia", "plantillado.lectura_atras", "plantillado.pendiente",
-  "plantillado.cota_rasante", "plantillado.h_canal", "plantillado.cada", "plantillado.prog_ini", "plantillado.prog_fin",
-  "curvas.pi_prog", "curvas.radio", "curvas.externa", "curvas.n_estacas", "curvas.prog_cota"]);
-const KEY = "canalcalc.proyecto.v1";
+const NUM = new Set(["plantillado.lectura_atras", "plantillado.cada", "curvas.prog_cota"]);
+const PROG = new Set(["curvas.prog_cota"]);                 // progresivas: admiten 1+190
+const KEY = "canalcalc.proyecto.v2";
 let P = E.proyectoVacio(), R = null, saveT = null;
-const fm = (x, d) => (x === null || x === undefined || x === "" || !isFinite(x) ? "" : Number(x).toFixed(d === undefined ? 3 : d));
+const fm = (x, d) => E.rf(x, d === undefined ? 3 : d);
 const esc = (s) => String(s === null || s === undefined ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const getP = (path) => path.split(".").reduce((o, k) => (o ? o[k] : undefined), P);
 function setP(path, v) { const ks = path.split("."); let o = P; for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]]; o[ks[ks.length - 1]] = v; }
 function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("on"), 2200); }
+/* progresiva: "1+190", "1+190.5" o 1190 */
+function parseProg(t) {
+  if (t === null || t === undefined) return null;
+  const s = String(t).trim().replace(",", ".").replace(/\s+/g, "");
+  if (s === "") return null;
+  const m = s.match(/^(\d+)\+(\d+(?:\.\d*)?)$/);
+  if (m) return parseInt(m[1], 10) * 1000 + parseFloat(m[2]);
+  return E.num(s);
+}
+const progTxt = (v) => (v === null || v === undefined || v === "" ? "" : E.formatoProgresiva(v));
+const piIdx = () => { const n = parseInt(String(P.curvas.pi_sel || "").split("-")[1], 10); return isFinite(n) ? n - 1 : -1; };
 
 /* ---------- construcción de campos ---------- */
 function fld(label, path, o) {
@@ -566,48 +759,60 @@ function fld(label, path, o) {
   return `<div class="f"><label>${label}</label><input data-path="${path}" ${NUM.has(path) ? 'inputmode="decimal"' : ""} autocomplete="off" placeholder="${o.ph || ""}"></div>`;
 }
 const outf = (label, id) => `<div class="f"><label>${label}</label><input id="${id}" readonly></div>`;
+const leyendaColores = () => [["cai_arriba", "Caída · arriba"], ["cai_abajo", "Caída · abajo"], ["cambio", "Cambio de pendiente"], ["cur_pc", "Curva · PC / PT"], ["cur_est", "Curva · estacas"]]
+  .map(([k, t]) => `<span class="lg"><i style="background:${E.COLORES_FILA[k]}"></i>${t}</span>`).join("");
 
 function buildTabs() {
   $("#t-canal").innerHTML = `
-  <div class="card"><h2>1 · Pendiente del canal</h2>
-    <div class="grid c3">${fld("Cota inicial", "pendiente.cota_inicial")}${fld("Cota final", "pendiente.cota_final")}${fld("Distancia (m)", "pendiente.distancia")}</div>
-    <div class="grid" style="margin-top:8px">${outf("Sentido", "o-sentido")}${outf("Pendiente (m/m)", "o-pend")}</div></div>
+  <div class="card"><h2>1 · Datos del plantillado</h2>
+    <div class="grid">${fld("BM de partida", "plantillado.bm_sel", { options: [""] })}${fld("Lectura atrás (m)", "plantillado.lectura_atras")}
+    ${fld("Plantillar cada (m)", "plantillado.cada")}${outf("Cota del BM", "o-bm")}${outf("Altura instrumental (HI)", "o-hi")}</div>
+    <div class="warn" id="av1"></div></div>
   <div class="card"><h2>2 · Puntos de control (BM)</h2><div class="tw" style="max-height:none"><table class="pis" id="bmtab"></table></div>
     <div class="row" style="margin-top:8px"><button class="b o s" id="bm-add">+ BM</button><button class="b o s" id="bm-del">− BM</button></div></div>
-  <div class="card"><h2>3 · Datos del plantillado</h2>
-    <div class="grid">${fld("BM de partida", "plantillado.bm_sel", { options: [""] })}${fld("Lectura atrás (m)", "plantillado.lectura_atras")}
-    ${fld("Pendiente (m/m)", "plantillado.pendiente")}${fld("Cota rasante inicial", "plantillado.cota_rasante")}
-    ${fld("Altura del canal H (m)", "plantillado.h_canal")}${fld("Plantillar cada (m)", "plantillado.cada")}
-    ${fld("Progresiva inicial", "plantillado.prog_ini")}${fld("Progresiva final", "plantillado.prog_fin")}</div>
-    <div class="row" style="margin-top:8px"><button class="b o s" id="usar-pend">Usar la pendiente calculada</button></div>
-    <div class="grid" style="margin-top:8px">${outf("Cota del BM", "o-bm")}${outf("Altura instrumental (HI)", "o-hi")}</div>
-    <div class="warn" id="av1"></div></div>
-  <div class="card"><h2>Tabla del plantillado</h2><div class="tw"><table id="tabpl"></table></div></div>
+  <div class="card"><h2>3 · Tramos y caídas verticales</h2>
+    <div class="tw" style="max-height:none"><table class="pis" id="trtab"></table></div>
+    <div class="row" style="margin-top:8px"><button class="b o s" id="tr-add">+ Tramo</button><button class="b o s" id="tr-del">− Tramo</button></div>
+    <p class="nota">Tramo 1: escriba progresiva inicial, final, pendiente y cota inicial. En los siguientes la inicial es la final del anterior y la cota inicial es la cota final menos la caída vertical (si la hay).</p></div>
+  <div class="card"><h2>4 · Progresiva a replantear</h2>
+    <div class="grid">${fld("Progresiva", "curvas.prog_cota", { ph: "ej. 1+190" })}</div>
+    <div id="rp-out" hidden><div class="grid" style="margin-top:8px">${outf("C. rasante", "rp-cr")}${outf("C. plataforma", "rp-cp")}${outf("L. rasante", "rp-lr")}${outf("L. plataforma", "rp-lp")}</div></div>
+    <div class="warn" id="rp-av"></div></div>
+  <div class="card"><h2>Tabla del plantillado</h2>
+    <div class="row" style="margin-bottom:8px"><button class="b o s" id="b-vcurva">Mostrar replanteo de las curvas en la tabla</button></div>
+    <div class="leyenda">${leyendaColores()}</div>
+    <div class="tw"><table id="tabpl"></table></div></div>
   <div class="card"><h2>Perfil del canal</h2><canvas id="perfil" style="width:100%;height:210px"></canvas></div>`;
 
   $("#t-curvas").innerHTML = `
-  <div class="card"><h2>PI's: ángulo medido en campo</h2>
+  <div class="card"><h2>Replantear</h2>
+    <div class="grid">${fld("Aparato en", "curvas.estacion", { options: E.ESTACIONES })}</div>
+    <div class="row" style="margin-top:8px"><button class="b o s" id="b-elem">Elementos de las curvas ▸</button><button class="b o s" id="b-limpiar">Limpiar curvas</button></div></div>
+  <div class="card" id="elcard" hidden><h2>Elementos de las curvas</h2><div class="tw" style="max-height:none"><table id="tabel"></table></div></div>
+  <div class="card"><h2>Tabla de PI's</h2>
     <div class="tw" style="max-height:none"><table class="pis" id="pitab"></table></div>
-    <div class="row" style="margin-top:8px"><button class="b o s" id="pi-add">+ PI</button><button class="b o s" id="pi-del">− PI</button></div></div>
-  <div class="card"><h2>Datos de la curva</h2>
-    <div class="grid">${fld("PI elegido", "curvas.pi_sel", { options: [""] })}${fld("Progresiva del PI", "curvas.pi_prog")}
-    ${fld("Radio (m)", "curvas.radio")}${fld("Externa medida (m) · opcional", "curvas.externa")}
-    ${fld("N° de estacas", "curvas.n_estacas")}${fld("Dirección del ángulo", "curvas.direccion", { options: E.DIRECCIONES })}
-    ${fld("Convención del ángulo", "curvas.convencion", { options: E.CONV_ANGULO })}${fld("Cota conocida en prog.", "curvas.prog_cota")}</div>
+    <div class="row" style="margin-top:8px"><button class="b o s" id="pi-add">+ PI</button><button class="b o s" id="pi-del">− PI</button></div>
+    <p class="nota">Toque <b>Ver</b> en un PI para ver sus elementos, su tabla de replanteo y su gráfico.</p></div>
+  <div class="card" id="detalle" hidden><h2 id="det-tit">Curva</h2>
+    <div class="grid">${'<div class="f"><label>Dirección del ángulo</label><select data-pp="direccion">' + E.DIRECCIONES.map((v) => `<option>${v}</option>`).join("") + "</select></div>"}
+    <div class="f"><label>&nbsp;</label><label class="chk"><input type="checkbox" data-pp="usar_prog">Ver cota y lectura</label></div>
+    <div class="f"><label>&nbsp;</label><label class="chk"><input type="checkbox" data-pp="usar_externa">Radio según externa</label></div>
+    <div class="f" id="f-ext"><label>Externa medida (m)</label><input data-pp="externa" inputmode="decimal" autocomplete="off"></div></div>
     <div class="grid c3" style="margin-top:8px">${outf("Sentido del PI", "o-sentpi")}${outf("Deflexión Δ", "o-defl")}${outf("Radio según externa", "o-rext")}</div>
+    <div class="row" style="margin-top:6px"><button class="b o s" id="usar-rext" hidden>Usar ese radio</button></div>
     <div class="warn" id="av2"></div><div class="warn" id="conf"></div>
     <details style="margin-top:6px"><summary style="color:var(--teal)">¿Cómo se decide derecha / izquierda?</summary>
-    <p style="font-size:13px;color:var(--mut)">Avanzando en el sentido de las progresivas, la curva es <b>a la derecha</b> si el eje gira en sentido horario (el centro O queda a tu derecha) y <b>a la izquierda</b> si gira en sentido antihorario.
-    Con <b>“Excel”</b>: el ángulo g es el del lado derecho del eje, así que g ≤ 180° = derecha y g &gt; 180° = izquierda. Con <b>“Teodolito”</b> (vista atrás en 0° y giro a la derecha hasta la vista adelante) es al revés: g &gt; 180° = derecha. La deflexión es siempre Δ = |180° − g|.
-    “Dirección del ángulo” = <i>Ambos</i> sigue el ángulo del PI; si eliges Derecha o Izquierda se fuerza el lado del gráfico.</p></details></div>
-  <div class="card"><h2>Elementos de la curva</h2><div class="chips" id="chips"></div></div>
-  <div class="card"><h2>Tabla de replanteo</h2><div class="tw"><table id="tabrep"></table></div></div>`;
+    <p class="nota">Avanzando en el sentido de las progresivas, la curva es <b>a la derecha</b> si el ángulo g ≤ 180° y <b>a la izquierda</b> si g &gt; 180°. La deflexión es siempre Δ = |180° − g|.
+    “Dirección del ángulo” = <i>Ambos</i> sigue el ángulo del PI; si elige Derecha o Izquierda se fuerza el lado del gráfico.</p></details>
+    <h2 style="margin-top:12px">Elementos de la curva</h2><div class="chips" id="chips"></div>
+    <h2 style="margin-top:12px">Tabla de replanteo</h2><p class="nota" id="inst"></p><div class="tw"><table id="tabrep"></table></div></div>`;
 
   $("#t-grafico").innerHTML = `
-  <div id="gtools"><label><input type="checkbox" id="g-est" checked>Estacas</label><label><input type="checkbox" id="g-pi" checked>Líneas desde el PI</label><label><input type="checkbox" id="g-rad">Radio y centro</label></div>
+  <div class="card" style="padding:8px 12px"><div class="grid"><div class="f"><label>PI</label><select data-path="curvas.pi_sel"><option></option></select></div></div></div>
+  <div id="gtools"><label><input type="checkbox" id="g-est" checked>Estacas</label><label><input type="checkbox" id="g-pi" checked>Visuales</label><label><input type="checkbox" id="g-rad">Radio y centro</label></div>
   <div id="gwrap"><canvas id="gc"></canvas><div class="zlbl" id="zlbl">100 %</div>
     <div class="zb"><button id="z-in" aria-label="Acercar">＋</button><button id="z-out" aria-label="Alejar">－</button><button id="z-fit" aria-label="Ajustar">⟲</button><button id="z-full" aria-label="Pantalla completa">⛶</button></div></div>
-  <p style="font-size:12px;color:var(--mut);margin:6px 2px">Pellizca con dos dedos para acercar, arrastra para mover, doble toque para ajustar. Gira el celular para ver más grande.</p>
+  <p class="nota" style="margin:6px 2px">Pellizca con dos dedos para acercar, arrastra para mover, doble toque para ajustar. Gira el celular para ver más grande.</p>
   <div class="card"><h2>Elementos de curva</h2><div class="leg" id="leg"></div></div>`;
 
   $("#t-proy").innerHTML = `
@@ -619,12 +824,12 @@ function buildTabs() {
     <button class="b" id="b-save">Guardar proyecto</button><button class="b o" id="b-open">Abrir</button>
     <button class="b o" id="b-ej">Cargar ejemplo</button><button class="b o" id="b-new">Nuevo</button></div>
     <input type="file" id="f-open" accept=".json,application/json" hidden>
-    <p style="font-size:12px;color:var(--mut)">Los proyectos (.json) son compatibles con CanalCalc de escritorio. Todo se guarda solo en este celular.</p></div>
-  <div class="card"><h2>Exportar</h2><div class="row"><button class="b" id="b-pdf">PDF (imprimir)</button><button class="b o" id="b-xlsx">Excel (.xlsx)</button></div>
-    <p style="font-size:12px;color:var(--mut)">PDF: en el menú de impresión elige “Guardar como PDF”.</p></div>
+    <p class="nota">Los proyectos (.json) son compatibles con CanalCalc de escritorio. Todo se guarda solo en este celular.</p></div>
+  <div class="card"><h2>Exportar</h2><div class="row"><button class="b" id="b-pdf">Informe PDF (imprimir)</button><button class="b o" id="b-xlsx">Excel (.xlsx)</button></div>
+    <p class="nota">El informe incluye todas las curvas con sus datos completos, con gráfico, elementos y tabla de replanteo, y el plantillado con sus colores. En el menú de impresión elija “Guardar como PDF”.</p></div>
   <div class="card"><h2>Instalar en el celular</h2><div class="row"><button class="b" id="b-inst" hidden>Instalar CanalCalc</button></div>
-    <p style="font-size:13px;color:var(--mut)">En Chrome (Android): menú ⋮ → <b>Instalar aplicación</b> o <b>Agregar a la pantalla principal</b>. Después funciona sin internet.</p></div>
-  <div class="card"><h2>Acerca de</h2><p style="font-size:13px;color:var(--mut);margin:0">CanalCalc móvil · versión del Excel “R.CURVAS_Y_PLANTILLADO V 5.1”. Plantillado de canales y replanteo de curvas horizontales por el método PI.</p></div>`;
+    <p class="nota">En Chrome (Android): menú ⋮ → <b>Instalar aplicación</b> o <b>Agregar a la pantalla principal</b>. Después funciona sin internet.</p></div>
+  <div class="card"><h2>Acerca de</h2><p class="nota" style="margin:0">CanalCalc móvil · misma lógica de cálculo que la versión de escritorio (tramos y caídas verticales, curvas por PI, redondeo al milímetro).</p></div>`;
 }
 
 /* ---------- tablas editables ---------- */
@@ -633,49 +838,97 @@ function renderBm() {
     `<tr><td><input data-bm="${i}" data-k="punto" value="${esc(b.punto)}"></td><td><input data-bm="${i}" data-k="cota" inputmode="decimal" value="${esc(b.cota === null ? "" : b.cota)}"></td></tr>`).join("");
   refreshSelects();
 }
+function renderTramos() {
+  const tr = P.plantillado.tramos, inp = (i, k, v, ro) => `<input data-tr="${i}" data-k="${k}" inputmode="decimal" autocomplete="off" value="${esc(v === null || v === undefined ? "" : v)}"${ro ? " readonly" : ""}>`;
+  $("#trtab").innerHTML = "<tr><th>N°</th><th>Prog. inicial</th><th>Prog. final</th><th>Pendiente</th><th>Cota inicial</th><th>Cota final</th><th>Caída (m)</th><th>H canal</th></tr>" +
+    tr.map((t, i) => `<tr><td>${i + 1}</td>` +
+      `<td>${i === 0 ? inp(i, "ini", progTxt(t.ini)) : `<input id="tr-ini-${i}" readonly>`}</td>` +
+      `<td>${inp(i, "fin", progTxt(t.fin))}</td><td>${inp(i, "s", t.s)}</td>` +
+      `<td>${i === 0 ? inp(i, "cota", t.cota) : `<input id="tr-ca-${i}" readonly>`}</td><td><input id="tr-cb-${i}" readonly></td>` +
+      `<td>${inp(i, "caida", t.caida)}</td><td>${inp(i, "h", t.h)}</td></tr>`).join("");
+}
 function renderPi() {
-  $("#pitab").innerHTML = "<tr><th>PI</th><th>G°</th><th>m'</th><th>s\"</th><th>Lado</th></tr>" + P.curvas.pis.map((p, i) =>
-    `<tr><td>PI - ${i + 1}</td>` + ["g", "m", "s"].map((k) => `<td><input data-pi="${i}" data-k="${k}" inputmode="decimal" value="${esc(p[k] === null ? "" : p[k])}"></td>`).join("") + `<td id="pl-${i}"></td></tr>`).join("");
+  const pis = P.curvas.pis, inp = (i, k, v) => `<td><input data-pi="${i}" data-k="${k}" inputmode="decimal" autocomplete="off" value="${esc(v === null || v === undefined ? "" : v)}"></td>`;
+  $("#pitab").innerHTML = "<tr><th>PI</th><th>G°</th><th>m'</th><th>s\"</th><th>Progresiva</th><th>Radio</th><th>N° estacas</th><th>Lado</th><th></th></tr>" + pis.map((p, i) =>
+    `<tr id="pir-${i}"><td>PI - ${i + 1}</td>${inp(i, "g", p.g)}${inp(i, "m", p.m)}${inp(i, "s", p.s)}${inp(i, "prog", progTxt(p.prog))}${inp(i, "radio", p.radio)}${inp(i, "n_estacas", p.n_estacas)}<td id="pl-${i}"></td>` +
+    `<td><button class="b s" data-ver="${i}">Ver</button></td></tr>`).join("");
   refreshSelects();
 }
 function refreshSelects() {
-  const bm = $('[data-path="plantillado.bm_sel"]'), pi = $('[data-path="curvas.pi_sel"]');
-  if (bm) { bm.innerHTML = [""].concat(P.bms.map((b) => b.punto).filter(Boolean)).map((v) => `<option>${esc(v)}</option>`).join(""); bm.value = P.plantillado.bm_sel || ""; }
-  if (pi) { pi.innerHTML = [""].concat(P.curvas.pis.map((_, i) => "PI - " + (i + 1))).map((v) => `<option>${v}</option>`).join(""); pi.value = P.curvas.pi_sel || ""; }
+  $$('[data-path="plantillado.bm_sel"]').forEach((bm) => { bm.innerHTML = [""].concat(P.bms.map((b) => b.punto).filter(Boolean)).map((v) => `<option>${esc(v)}</option>`).join(""); bm.value = P.plantillado.bm_sel || ""; });
+  $$('[data-path="curvas.pi_sel"]').forEach((pi) => { pi.innerHTML = [""].concat(P.curvas.pis.map((_, i) => "PI - " + (i + 1))).map((v) => `<option>${v}</option>`).join(""); pi.value = P.curvas.pi_sel || ""; });
 }
 function syncFields() {
-  $$("[data-path]").forEach((el) => { const v = getP(el.dataset.path); el.value = v === null || v === undefined ? "" : v; });
-  renderBm(); renderPi();
+  $$("[data-path]").forEach((el) => {
+    if (el.tagName === "SELECT") return;
+    const v = getP(el.dataset.path); el.value = v === null || v === undefined ? "" : (PROG.has(el.dataset.path) ? progTxt(v) : v);
+  });
+  $$('select[data-path]').forEach((el) => { if (!/pi_sel|bm_sel/.test(el.dataset.path)) { const v = getP(el.dataset.path); el.value = v === null || v === undefined ? "" : v; } });
+  renderBm(); renderTramos(); renderPi();
+}
+function syncDetalle() {
+  const i = piIdx(), d = P.curvas.pis[i];
+  $("#detalle").hidden = !d;
+  $$("tr[id^=pir-]").forEach((tr) => tr.classList.toggle("sel", tr.id === "pir-" + i));
+  if (!d) return;
+  $("#det-tit").textContent = "Curva " + P.curvas.pi_sel;
+  $$("[data-pp]").forEach((el) => {
+    const k = el.dataset.pp, v = E.piParam(P, P.curvas.pi_sel, k);
+    if (el.type === "checkbox") el.checked = !!v; else el.value = v === null || v === undefined ? (k === "direccion" ? "Ambos" : "") : v;
+  });
+  $("#f-ext").hidden = !E.piParam(P, P.curvas.pi_sel, "usar_externa");
 }
 
 /* ---------- cálculo y presentación ---------- */
 function recalc() {
   try { R = E.calcularTodo(P); } catch (e) { toast("Error de cálculo: " + e.message); return; }
-  const pe = R.pendiente, pl = R.plantillado, cv = R.curva;
-  $("#o-sentido").value = pe.sentido || ""; $("#o-pend").value = fm(pe.pendiente, 5);
+  const pl = R.plantillado, cv = R.curva, rp = R.replanteo;
   $("#o-bm").value = fm(pl.bm_cota); $("#o-hi").value = fm(pl.hi);
   $("#av1").textContent = pl.avisos.map((a) => "⚠ " + a).join("  ");
-  $("#tabpl").innerHTML = "<tr><th>Progresiva</th><th>S</th><th>H canal</th><th>C. rasante</th><th>C. plataforma</th><th>L. rasante</th><th>L. plataforma</th><th>Check</th></tr>" +
-    pl.filas.map((f) => `<tr><td>${f.texto}</td><td>${fm(f.s, 4)}</td><td>${fm(f.h_canal)}</td><td>${fm(f.c_rasante)}</td><td>${fm(f.c_plataforma)}</td><td>${fm(f.l_rasante)}</td><td>${fm(f.l_plataforma)}</td><td>${f.check || ""}</td></tr>`).join("");
-  drawPerfil();
-  cv.pis.forEach((x, i) => { const c = $("#pl-" + i); if (c) c.innerHTML = `<span class="dir ${x.sentido}">${x.sentido === "D" ? "Der" : "Izq"}</span>`; });
+  // tramos: cotas calculadas
+  const tabla = E.recorrerTramos(P).tabla;
+  tabla.forEach((t, i) => {
+    const cb = $("#tr-cb-" + i), ca = $("#tr-ca-" + i), ini = $("#tr-ini-" + i);
+    if (cb) cb.value = fm(t.c_b); if (ca) ca.value = fm(t.c_a); if (ini) ini.value = progTxt(t.ini);
+  });
+  // progresiva a replantear: solo se muestra con datos
+  const rpOn = E.num(P.curvas.prog_cota) !== null && rp.c_rasante !== null;
+  $("#rp-out").hidden = !rpOn;
+  if (rpOn) { $("#rp-cr").value = fm(rp.c_rasante); $("#rp-cp").value = fm(rp.c_plataforma); $("#rp-lr").value = fm(rp.l_rasante); $("#rp-lp").value = fm(rp.l_plataforma); }
+  $("#rp-av").textContent = E.num(P.curvas.prog_cota) !== null && rp.aviso ? "⚠ " + rp.aviso : "";
+  $("#b-vcurva").textContent = P.plantillado.ver_curva ? "✔ Replanteo de las curvas en la tabla" : "Mostrar replanteo de las curvas en la tabla";
+  $("#tabpl").innerHTML = "<tr><th>Progresiva</th><th>S</th><th>H canal</th><th>C. rasante</th><th>C. plataforma</th><th>L. rasante</th><th>L. plataforma</th><th>Observación</th></tr>" +
+    pl.filas.map((f, i) => { const k = E.etiquetaFila(f.obs), st = k ? ` style="background:${E.COLORES_FILA[k]};color:#18262b"` : "";
+      return `<tr><td${st}>${f.texto}</td><td${st}>${fm(f.s, 4)}</td><td${st}>${fm(f.h_canal)}</td><td${st}>${fm(f.c_rasante)}</td><td${st}>${fm(f.c_plataforma)}</td><td${st}>${fm(f.l_rasante)}</td><td${st}>${fm(f.l_plataforma)}</td><td${st}>${esc(f.obs || "")}</td></tr>`; }).join("");
+  drawPerfil($("#perfil"), 210);
+  cv.pis.forEach((x) => { const c = $("#pl-" + (parseInt(x.etiqueta.split("-")[1], 10) - 1)); if (c) c.innerHTML = `<span class="dir ${x.sentido}">${x.sentido === "D" ? "Der" : "Izq"}</span>`; });
   P.curvas.pis.forEach((p, i) => { if (!cv.pis.find((x) => x.etiqueta === "PI - " + (i + 1))) { const c = $("#pl-" + i); if (c) c.innerHTML = ""; } });
+  // elementos de todas las curvas
+  $("#tabel").innerHTML = "<tr><th>PI</th><th>Δ</th><th>R</th><th>T</th><th>LC</th><th>L</th><th>E</th><th>M</th><th>PC</th><th>PI</th><th>PT</th></tr>" +
+    E.tablaElementos(P).map((r) => `<tr><td>${r.pi}</td><td>${r.dms}</td><td>${fm(r.R, 2)}</td><td>${fm(r.T)}</td><td>${fm(r.LC)}</td><td>${fm(r.L)}</td><td>${fm(r.E)}</td><td>${fm(r.M)}</td><td>${r.PC}</td><td>${r.PI}</td><td>${r.PT}</td></tr>`).join("");
+  // detalle del PI elegido
   const sel = cv.pi_elegido, d = cv.deflexion;
   $("#o-sentpi").value = sel ? (sel.sentido === "D" ? "Derecha" : "Izquierda") : "";
-  $("#o-defl").value = d ? `${d.g}° ${d.m}' ${d.s.toFixed(1)}"` : "";
+  $("#o-defl").value = d ? `${d.g}° ${d.m}' ${E.rf(d.s, 1)}"` : "";
   $("#o-rext").value = fm(cv.radio_segun_externa);
+  $("#usar-rext").hidden = cv.radio_segun_externa === null;
   $("#av2").textContent = cv.avisos.map((a) => "⚠ " + a).join("  ");
   let conf = "";
-  if (sel && (P.curvas.direccion === "Derecha" || P.curvas.direccion === "Izquierda")) {
-    const forz = E.ladoDe(P, cv), nom = (s) => (s === "D" ? "derecha" : "izquierda");
-    if (forz !== sel.sentido) conf = `⚠ ${sel.etiqueta} sale a la ${nom(sel.sentido)} según su ángulo, pero "Dirección del ángulo" está en ${P.curvas.direccion} y el gráfico la dibuja a la ${nom(forz)}. Ponga "Ambos" para seguir el ángulo del PI.`;
+  if (sel) {
+    const dr = E.piParam(P, sel.etiqueta, "direccion");
+    if (dr === "Derecha" || dr === "Izquierda") {
+      const forz = E.ladoDe(P, cv), nom = (s) => (s === "D" ? "derecha" : "izquierda");
+      if (forz !== sel.sentido) conf = `⚠ ${sel.etiqueta} sale a la ${nom(sel.sentido)} según su ángulo, pero "Dirección del ángulo" está en ${dr} y el gráfico la dibuja a la ${nom(forz)}. Ponga "Ambos" para seguir el ángulo del PI.`;
+    }
   }
   $("#conf").textContent = conf;
   const e = cv.elementos, ch = [["Δ", d ? `${d.g}°${String(d.m).padStart(2, "0")}'` : ""], ["T", e ? fm(e.T, 4) : ""], ["LC", e ? fm(e.LC) : ""], ["L", e ? fm(e.L) : ""],
-    ["E", e ? fm(e.E) : ""], ["M", e ? fm(e.M) : ""], ["PC", e ? e.PC_texto : ""], ["PT", e ? e.PT_texto : ""]];
+    ["E", e ? fm(e.E) : ""], ["M", e ? fm(e.M) : ""], ["PC", e ? e.PC_texto : ""], ["PI", e ? e.pi_texto : ""], ["PT", e ? e.PT_texto : ""]];
   $("#chips").innerHTML = ch.map(([k, v]) => `<div class="chip"><b>${k}</b><span>${v || "—"}</span></div>`).join("");
-  $("#tabrep").innerHTML = "<tr><th># Estaca</th><th>L</th><th>Distancia</th><th>Grados E.</th><th>G. derecho</th><th>G. izquierdo</th><th>Cota repl.</th><th>Lectura</th><th>Punto</th></tr>" +
-    cv.estacas.map((s) => `<tr><td>${s.estaca}</td><td>${fm(s.l)}</td><td>${fm(s.distancia)}</td><td>${fm(s.grados, 4)}</td><td>${s.g_derecho}</td><td>${s.g_izquierdo}</td><td>${fm(s.cota)}</td><td>${fm(s.lectura)}</td><td>${esc(s.punto)}</td></tr>`).join("");
+  $("#inst").textContent = cv.instruccion || "";
+  const mc = !!cv.mostrar_cotas;
+  $("#tabrep").innerHTML = `<tr><th>Estaca</th><th>L</th><th>Dist. de ${cv.estacion || "PI"}</th><th>Grados E.</th><th>G. derecho</th><th>G. izquierdo</th>${mc ? "<th>Cota repl.</th><th>Lectura</th>" : ""}<th>Punto</th></tr>` +
+    cv.estacas.map((s) => `<tr><td>${s.estaca}</td><td>${fm(s.l)}</td><td>${fm(s.distancia)}</td><td>${fm(s.grados, 4)}</td><td>${s.g_derecho}</td><td>${s.g_izquierdo}</td>${mc ? `<td>${fm(s.cota)}</td><td>${fm(s.lectura)}</td>` : ""}<td>${esc(s.punto)}</td></tr>`).join("");
   $("#leg").innerHTML = e ? [["R", "Radio", fm(e.radio), D.COL.R], ["Δ", "Deflexión", d ? D.dmsTxt(d) : "", D.COL.D], ["T", "Tangente", fm(e.T, 4), D.COL.T], ["LC", "Cuerda larga", fm(e.LC), D.COL.LC],
     ["L", "Long. curva", fm(e.L), D.COL.curva], ["E", "Externa", fm(e.E), D.COL.E], ["M", "Ord. media", fm(e.M), D.COL.M], ["PI", "Prog. PI", fm(e.pi_prog), D.COL.tan],
     ["PC", "Prog. PC", e.PC_texto, D.COL.pt], ["PT", "Prog. PT", e.PT_texto, D.COL.pt]].map(([s, n, v, c]) => `<div><span><i style="background:${c}"></i><b>${s}</b> ${n}</span><b>${v}</b></div>`).join("") : "<span style='color:var(--mut)'>Complete PI, radio y progresiva del PI.</span>";
@@ -685,11 +938,11 @@ function recalc() {
 function guardarLocal() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) {} }
 
 /* ---------- perfil ---------- */
-function drawPerfil() {
-  const c = $("#perfil"); if (!c || !c.clientWidth) return;
-  const dpr = window.devicePixelRatio || 1, W = c.clientWidth, H = 210; c.width = W * dpr; c.height = H * dpr;
+function drawPerfil(c, H, W0) {
+  if (!c || (!W0 && !c.clientWidth)) return;
+  const dpr = window.devicePixelRatio || 1, W = W0 || c.clientWidth; c.width = W * dpr; c.height = H * dpr;
   const x = c.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.fillStyle = "#fff"; x.fillRect(0, 0, W, H);
-  const f = R.plantillado.filas; x.font = "11px system-ui"; x.textBaseline = "middle";
+  const f = R.plantillado.filas.filter((r) => r.evento !== "curva"); x.font = "11px system-ui"; x.textBaseline = "middle";
   if (f.length < 2) { x.fillStyle = "#5D7078"; x.textAlign = "center"; x.fillText("Complete los datos del plantillado", W / 2, H / 2); return; }
   const ys = f.flatMap((r) => [r.c_rasante].concat(r.c_plataforma !== null ? [r.c_plataforma] : []));
   let y0 = Math.min(...ys), y1 = Math.max(...ys); if (y1 - y0 < 1e-6) { y0 -= 0.5; y1 += 0.5; }
@@ -701,6 +954,14 @@ function drawPerfil() {
   x.textAlign = "center"; for (let i = 0; i <= 3; i++) { const v = x0 + ((x1 - x0) * i) / 3; x.fillText(E.formatoProgresiva(v), X(v), H - 9); }
   const serie = (key, col) => { x.beginPath(); f.forEach((r, i) => { if (r[key] === null) return; i ? x.lineTo(X(r.progresiva), Y(r[key])) : x.moveTo(X(r.progresiva), Y(r[key])); }); x.strokeStyle = col; x.lineWidth = 2.2; x.stroke(); };
   serie("c_rasante", "#D62728"); serie("c_plataforma", "#2CA02C");
+  // ubicación de los PI (solo el PI)
+  E.listaPis(P).forEach((pi) => {
+    if (pi.prog === null || pi.prog < x0 || pi.prog > x1) return;
+    const px = X(pi.prog); x.save(); x.setLineDash([4, 3]); x.strokeStyle = "#7A5BB5"; x.lineWidth = 1.2; x.beginPath(); x.moveTo(px, mt); x.lineTo(px, H - mb); x.stroke(); x.restore();
+    x.font = "bold 10px system-ui"; const tw = x.measureText(pi.etiqueta).width + 8;
+    x.fillStyle = "#fff"; x.strokeStyle = "#7A5BB5"; x.fillRect(px - tw / 2, H - mb - 18, tw, 14); x.strokeRect(px - tw / 2, H - mb - 18, tw, 14);
+    x.fillStyle = "#5B3F99"; x.textAlign = "center"; x.fillText(pi.etiqueta, px, H - mb - 11); x.font = "11px system-ui";
+  });
   x.textAlign = "left"; x.fillStyle = "#D62728"; x.fillText("● RASANTE", ml + 4, 9); x.fillStyle = "#2CA02C"; x.fillText("● PLATAFORMA", ml + 90, 9);
 }
 
@@ -749,54 +1010,108 @@ function setupGraphEvents() {
 /* ---------- archivos y exportación ---------- */
 function descargar(blob, nombre) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
 const nombreBase = () => ((P.meta.proyecto || "canalcalc").trim().replace(/[^\w\-]+/g, "_") || "canalcalc") + "_tramo" + (P.meta.tramo || "");
-function cargar(p) { P = E.mezclar(E.proyectoVacio(), p); if (!Array.isArray(P.curvas.pis) || !P.curvas.pis.length) P.curvas.pis = E.proyectoVacio().curvas.pis; syncFields(); recalc(); }
-function exportarXlsx() {
-  if (!R) return; const pl = R.plantillado, cv = R.curva, e = cv.elementos, m = P.meta;
-  const h1 = [["PLANTILLADO DEL CANAL " + (m.seccion || "") + " - " + (m.proyecto || "") + " - TRAMO " + (m.tramo || "")], [], ["PROGRESIVA", "S", "H CANAL", "C. RASANTE", "C. PLATAFORMA", "L. RASANTE", "L. PLATAFORMA", "CHECK"]]
-    .concat(pl.filas.map((f) => [f.texto, f.s, f.h_canal, f.c_rasante, f.c_plataforma, f.l_rasante, f.l_plataforma, f.check]));
-  const h2 = [["PI's"], ["PI", "G°", "m'", "s\"", "Lado"]].concat(cv.pis.map((x) => [x.etiqueta, x.g, x.m, x.s, x.sentido === "D" ? "Derecha" : "Izquierda"]));
-  const h3 = [["REPLANTEO DE CURVA " + (cv.pi_elegido ? cv.pi_elegido.etiqueta : "")], []];
-  if (e) { h3.push(["R", e.radio], ["T", e.T], ["LC", e.LC], ["L", e.L], ["E", e.E], ["M", e.M], ["PC", e.PC_texto], ["PI", e.pi_texto], ["PT", e.PT_texto], []); }
-  h3.push(["# ESTACA", "L", "DISTANCIA", "GRADOS E.", "G. DERECHO", "G. IZQUIERDO", "COTA REPLA.", "LECTURA", "PUNTO"]);
-  cv.estacas.forEach((s) => h3.push([String(s.estaca), s.l, s.distancia, s.grados, s.g_derecho, s.g_izquierdo, s.cota, s.lectura, s.punto]));
-  descargar(XlsxMin.xlsx([["Plantillado", h1], ["PIs", h2], ["Curva", h3]]), nombreBase() + ".xlsx"); toast("Excel generado");
+function cargar(p) {
+  P = E.mezclar(E.proyectoVacio(), p);
+  if (!Array.isArray(P.curvas.pis) || !P.curvas.pis.length) P.curvas.pis = E.proyectoVacio().curvas.pis;
+  if (!Array.isArray(P.plantillado.tramos) || !P.plantillado.tramos.length) P.plantillado.tramos = [{}];
+  migrar();
+  syncFields(); syncDetalle(); recalc();
 }
+function fila(vals, hex) { return vals.map((v) => (hex ? { v: v, fill: hex } : v)); }
+function exportarXlsx() {
+  if (!R) return; const pl = R.plantillado, m = P.meta;
+  const h1 = [["PLANTILLADO DEL CANAL " + (m.seccion || "") + " - " + (m.proyecto || "") + " - TRAMO " + (m.tramo || "")], [], ["PROGRESIVA", "S", "H CANAL", "C. RASANTE", "C. PLATAFORMA", "L. RASANTE", "L. PLATAFORMA", "OBSERVACIÓN"]]
+    .concat(pl.filas.map((f, i) => { const k = E.etiquetaFila(f.obs), hex = k ? E.COLORES_FILA[k].slice(1) : (i % 2 ? E.COLORES_FILA.odd.slice(1) : null);
+      return fila([f.texto, f.s, f.h_canal, f.c_rasante, f.c_plataforma, f.l_rasante, f.l_plataforma, f.obs || ""], hex); }));
+  const tr = E.recorrerTramos(P).tabla;
+  const h2 = [["TRAMOS Y CAÍDAS VERTICALES"], ["N°", "PROG. INICIAL", "PROG. FINAL", "PENDIENTE", "COTA INICIAL", "COTA FINAL", "CAÍDA", "H CANAL"]]
+    .concat(tr.map((t, i) => [i + 1, progTxt(t.ini), progTxt(t.fin), t.s, t.c_a, t.c_b, t.caida, t.h]));
+  const h3 = [["TABLA DE PI's"], ["PI", "G°", "m'", "s\"", "PROGRESIVA", "RADIO", "N° ESTACAS", "LADO"]].concat(P.curvas.pis.map((x, i) => {
+    const q = R.curva.pis.find((y) => y.etiqueta === "PI - " + (i + 1));
+    return ["PI - " + (i + 1), x.g, x.m, x.s, progTxt(x.prog), x.radio, E.piParam(P, "PI - " + (i + 1), "n_estacas"), q ? (q.sentido === "D" ? "Derecha" : "Izquierda") : ""];
+  }));
+  const h4 = [["ELEMENTOS DE LAS CURVAS"], ["PI", "Δ", "R", "T", "LC", "L", "E", "M", "PC", "PI", "PT"]].concat(E.tablaElementos(P).map((r) => [r.pi, r.dms, r.R, r.T, r.LC, r.L, r.E, r.M, r.PC, r.PI, r.PT]));
+  E.curvasCompletas(P).forEach((x) => {
+    const c2 = E.calcCurva(conPi(x.etiqueta)); if (!c2.elementos) return;
+    h4.push([], ["REPLANTEO DE LA CURVA " + x.etiqueta + " (desde el " + c2.estacion + ")"], ["ESTACA", "L", "DISTANCIA", "G. DERECHO", "G. IZQUIERDO"].concat(c2.mostrar_cotas ? ["COTA REPL.", "LECTURA"] : [], ["PUNTO"]));
+    c2.estacas.forEach((s) => h4.push([String(s.estaca), s.l, s.distancia, s.g_derecho, s.g_izquierdo].concat(c2.mostrar_cotas ? [s.cota, s.lectura] : [], [s.punto])));
+  });
+  descargar(XlsxMin.xlsx([["Plantillado", h1], ["Tramos", h2], ["PIs", h3], ["Curvas", h4]]), nombreBase() + ".xlsx"); toast("Excel generado");
+}
+const conPi = (etq) => { const q = JSON.parse(JSON.stringify(P)); q.curvas.pi_sel = etq; return q; };
 function reporte() {
-  const m = P.meta, cv = R.curva, pl = R.plantillado, e = cv.elementos, d = cv.deflexion;
-  const g = D.geometriaCurva(cv, E.ladoDe(P, cv)); let svg = "";
-  if (g) { const be = D.SvgBackend(); D.dibujarCurva(be, 800, 460, g, { estacas: true, lineasPI: true, leyenda: true }); svg = be.svg(800, 460); }
-  const t = (head, rows) => `<table><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table>`;
-  $("#reporte").innerHTML = `<h1>CanalCalc · ${esc(m.proyecto || "Proyecto")} · Tramo ${esc(m.tramo)}</h1>
-    <div>Fecha: ${esc(m.fecha)} · Ubicación: ${esc(m.ubicacion)} · Datum: ${esc(m.datum)} · Zona: ${esc(m.zona)} · Sección: ${esc(m.seccion)}</div>
-    <h2>Replanteo de curva ${cv.pi_elegido ? esc(cv.pi_elegido.etiqueta) : ""}</h2>
-    ${e ? t(["R", "Δ", "T", "LC", "L", "E", "M", "PC", "PT"], [[fm(e.radio), d ? D.dmsTxt(d) : "", fm(e.T, 4), fm(e.LC), fm(e.L), fm(e.E), fm(e.M), e.PC_texto, e.PT_texto]]) : "<i>Sin datos de curva</i>"}
-    ${svg}
-    ${cv.estacas.length ? t(["# Estaca", "L", "Distancia", "Grados E.", "G. derecho", "G. izquierdo", "Cota", "Lectura", "Punto"], cv.estacas.map((s) => [s.estaca, fm(s.l), fm(s.distancia), fm(s.grados, 4), s.g_derecho, s.g_izquierdo, fm(s.cota), fm(s.lectura), s.punto])) : ""}
-    <div class="pb"></div><h2>Plantillado del canal ${esc(m.seccion)}</h2>
-    ${pl.filas.length ? t(["Progresiva", "S", "H canal", "C. rasante", "C. plataforma", "L. rasante", "L. plataforma"], pl.filas.map((f) => [f.texto, fm(f.s, 4), fm(f.h_canal), fm(f.c_rasante), fm(f.c_plataforma), fm(f.l_rasante), fm(f.l_plataforma)])) : "<i>Sin datos de plantillado</i>"}`;
-  setTimeout(() => window.print(), 150);
+  if (!R) return;
+  const m = P.meta, pl = R.plantillado, esc2 = esc;
+  const t = (head, rows, cls) => `<table${cls ? ` class="${cls}"` : ""}><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr>${rows.join("")}</table>`;
+  const tr = (cells, hex) => `<tr>${cells.map((c) => `<td${hex ? ` style="background:${hex}"` : ""}>${esc2(c)}</td>`).join("")}</tr>`;
+  const cv = document.createElement("canvas"); cv.style.cssText = "width:100%"; drawPerfil(cv, 260, 760);
+  const perfil = pl.filas.length > 1 ? `<img src="${cv.toDataURL("image/png")}" style="width:100%">` : "";
+  const trs = E.recorrerTramos(P).tabla;
+  let html = `<h1>Informe topográfico · ${esc2(m.proyecto || "Proyecto")} · Tramo ${esc2(m.tramo)}</h1>
+    <div>Fecha: ${esc2(m.fecha)} · Ubicación: ${esc2(m.ubicacion)} · Datum: ${esc2(m.datum)} · Zona: ${esc2(m.zona)} · Sección: ${esc2(m.seccion)} · Cliente: ${esc2(m.cliente)}</div>
+    <h2>1. Perfil longitudinal</h2>${perfil}
+    <h2>2. Tramos y caídas verticales</h2>${t(["N°", "Prog. inicial", "Prog. final", "Pendiente", "Cota inicial", "Cota final", "Caída", "H canal"],
+      trs.map((x, i) => tr([i + 1, progTxt(x.ini), progTxt(x.fin), fm(x.s, 5), fm(x.c_a), fm(x.c_b), fm(x.caida), fm(x.h)])))}
+    <h2>3. Elementos de las curvas</h2>${t(["PI", "Δ", "R", "T", "LC", "L", "E", "M", "PC", "PI", "PT"], E.tablaElementos(P).map((r) => tr([r.pi, r.dms, fm(r.R, 2), fm(r.T), fm(r.LC), fm(r.L), fm(r.E), fm(r.M), r.PC, r.PI, r.PT])))}`;
+  const comp = E.curvasCompletas(P);
+  html += `<h2>4. Curvas para el replanteo</h2>` + (comp.length ? "" : "<i>No hay curvas con datos completos (G°, progresiva, radio y N° de estacas).</i>");
+  comp.forEach((x, k) => {
+    const q = conPi(x.etiqueta), c2 = E.calcCurva(q); if (!c2.elementos) return;
+    const g = D.geometriaCurva(c2, E.ladoDe(q, c2)); let svg = "";
+    if (g) { const be = D.SvgBackend(); D.dibujarCurva(be, 760, 440, g, { estacas: true, lineasPI: true, leyenda: false }); svg = be.svg(760, 440); }
+    const mc = !!c2.mostrar_cotas, d = c2.deflexion;
+    html += `<div class="curva"><h2>4.${k + 1}. Curva ${x.etiqueta} · Δ = ${d.g}° ${d.m}' ${E.rf(d.s, 1)}" · R = ${fm(x.radio, 2)} m</h2>${svg}
+      <p>${esc2(c2.instruccion || "")}</p>
+      ${t(["Estaca", "L (m)", "Dist. de " + c2.estacion, "G. derecho", "G. izquierdo"].concat(mc ? ["Cota repl.", "Lectura"] : [], ["Punto"]),
+        c2.estacas.map((s) => tr([s.estaca, fm(s.l), fm(s.distancia), s.g_derecho, s.g_izquierdo].concat(mc ? [fm(s.cota), fm(s.lectura)] : [], [s.punto]))))}</div>`;
+  });
+  html += `<div class="pb"></div><h2>5. Plantillado del canal ${esc2(m.seccion)}</h2><div class="leyenda">${leyendaColores()}</div>` +
+    (pl.filas.length ? t(["Progresiva", "S", "H canal", "C. rasante", "C. plataforma", "L. rasante", "L. plataforma", "Observación"],
+      pl.filas.map((f, i) => { const k = E.etiquetaFila(f.obs); return tr([f.texto, fm(f.s, 4), fm(f.h_canal), fm(f.c_rasante), fm(f.c_plataforma), fm(f.l_rasante), fm(f.l_plataforma), f.obs || ""], k ? E.COLORES_FILA[k] : (i % 2 ? E.COLORES_FILA.odd : null)); })) : "<i>Sin datos de plantillado</i>");
+  $("#reporte").innerHTML = html;
+  setTimeout(() => window.print(), 200);
 }
 
 /* ---------- eventos globales ---------- */
+function setPiParam(k, v) { const d = P.curvas.pis[piIdx()]; if (d) d[k] = v; }
 function init() {
   buildTabs(); setupGraphEvents();
-  try { const s = localStorage.getItem(KEY); if (s) P = E.mezclar(E.proyectoVacio(), JSON.parse(s)); } catch (e) {}
-  syncFields(); recalc();
+  try { const s = localStorage.getItem(KEY) || localStorage.getItem("canalcalc.proyecto.v1"); if (s) cargarSilencioso(JSON.parse(s)); } catch (e) {}
+  syncFields(); syncDetalle(); recalc();
   $("#nav").addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (!b) return;
     $$("#nav button").forEach((x) => x.classList.toggle("on", x === b)); $$("section.tab").forEach((s) => s.classList.toggle("on", s.id === "t-" + b.dataset.t));
-    window.scrollTo(0, 0); if (b.dataset.t === "grafico") setTimeout(drawGraph, 10); if (b.dataset.t === "canal") setTimeout(drawPerfil, 10); });
+    window.scrollTo(0, 0); if (b.dataset.t === "grafico") setTimeout(drawGraph, 10); if (b.dataset.t === "canal") setTimeout(() => drawPerfil($("#perfil"), 210), 10); });
   document.addEventListener("input", (ev) => {
-    const el = ev.target, pth = el.dataset && el.dataset.path;
-    if (pth && el.tagName === "INPUT") { setP(pth, NUM.has(pth) ? E.num(el.value) : el.value); if (pth === "meta.seccion") ; recalc(); }
-    else if (el.dataset && el.dataset.bm !== undefined) { const b = P.bms[+el.dataset.bm]; b[el.dataset.k] = el.dataset.k === "cota" ? E.num(el.value) : el.value; refreshSelects(); recalc(); }
-    else if (el.dataset && el.dataset.pi !== undefined) { P.curvas.pis[+el.dataset.pi][el.dataset.k] = E.num(el.value); recalc(); }
+    const el = ev.target, ds = el.dataset || {}, pth = ds.path;
+    if (pth && el.tagName === "INPUT") { setP(pth, PROG.has(pth) ? parseProg(el.value) : NUM.has(pth) ? E.num(el.value) : el.value); recalc(); }
+    else if (ds.bm !== undefined) { const b = P.bms[+ds.bm]; b[ds.k] = ds.k === "cota" ? E.num(el.value) : el.value; refreshSelects(); recalc(); }
+    else if (ds.tr !== undefined) { const t = P.plantillado.tramos[+ds.tr]; t[ds.k] = (ds.k === "ini" || ds.k === "fin") ? parseProg(el.value) : E.num(el.value); recalc(); }
+    else if (ds.pi !== undefined) { P.curvas.pis[+ds.pi][ds.k] = ds.k === "prog" ? parseProg(el.value) : E.num(el.value); recalc(); }
+    else if (ds.pp && el.type !== "checkbox") { setPiParam(ds.pp, ds.pp === "externa" ? E.num(el.value) : el.value); recalc(); }
   });
-  document.addEventListener("change", (ev) => { const el = ev.target; if (el.tagName === "SELECT" && el.dataset.path) { setP(el.dataset.path, el.value); recalc(); } });
+  document.addEventListener("change", (ev) => {
+    const el = ev.target, ds = el.dataset || {};
+    if (el.tagName === "SELECT" && ds.path) { setP(ds.path, el.value); if (ds.path === "curvas.pi_sel") { refreshSelects(); syncDetalle(); } recalc(); }
+    else if (ds.pp) { if (el.type === "checkbox") { setPiParam(ds.pp, el.checked); if (ds.pp === "usar_externa") $("#f-ext").hidden = !el.checked; } else setPiParam(ds.pp, ds.pp === "externa" ? E.num(el.value) : el.value); recalc(); }
+    else if (el.tagName === "INPUT" && ds.path && PROG.has(ds.path)) el.value = progTxt(getP(ds.path));
+    else if (ds.tr !== undefined && (ds.k === "ini" || ds.k === "fin")) { const v = P.plantillado.tramos[+ds.tr][ds.k]; el.value = progTxt(v); }
+    else if (ds.pi !== undefined && ds.k === "prog") { el.value = progTxt(P.curvas.pis[+ds.pi].prog); }
+  });
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button[data-ver]"); if (!b) return;
+    P.curvas.pi_sel = "PI - " + (+b.dataset.ver + 1); refreshSelects(); syncDetalle(); recalc();
+    const d = $("#detalle"); if (d && !d.hidden) d.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
   $("#bm-add").onclick = () => { P.bms.push({ punto: "bm" + (P.bms.length + 1), cota: null }); renderBm(); recalc(); };
   $("#bm-del").onclick = () => { if (P.bms.length > 1) { P.bms.pop(); renderBm(); recalc(); } };
-  $("#pi-add").onclick = () => { P.curvas.pis.push({ g: null, m: null, s: null }); renderPi(); recalc(); };
-  $("#pi-del").onclick = () => { if (P.curvas.pis.length > 1) { P.curvas.pis.pop(); if (!P.curvas.pis[+String(P.curvas.pi_sel).replace(/\D/g, "") - 1]) P.curvas.pi_sel = ""; renderPi(); recalc(); } };
-  $("#usar-pend").onclick = () => { const p = R.pendiente.pendiente; if (p === null) return toast("Complete cotas y distancia primero"); P.plantillado.pendiente = Math.round(p * 1e6) / 1e6; syncFields(); recalc(); };
+  $("#tr-add").onclick = () => { const tb = E.recorrerTramos(P).tabla; if (!tb.length || tb[tb.length - 1].c_b === null) return toast("Complete primero el tramo anterior"); P.plantillado.tramos.push({}); renderTramos(); recalc(); };
+  $("#tr-del").onclick = () => { if (P.plantillado.tramos.length > 1) { P.plantillado.tramos.pop(); renderTramos(); recalc(); } };
+  $("#pi-add").onclick = () => { P.curvas.pis.push({ g: null, m: null, s: null, prog: null, radio: null, n_estacas: null }); renderPi(); recalc(); };
+  $("#pi-del").onclick = () => { if (P.curvas.pis.length > 1) { P.curvas.pis.pop(); if (piIdx() >= P.curvas.pis.length) P.curvas.pi_sel = ""; renderPi(); syncDetalle(); recalc(); } };
+  $("#b-vcurva").onclick = () => { P.plantillado.ver_curva = !P.plantillado.ver_curva; recalc(); };
+  $("#b-elem").onclick = () => { const c = $("#elcard"); c.hidden = !c.hidden; $("#b-elem").textContent = c.hidden ? "Elementos de las curvas ▸" : "Elementos de las curvas ▾"; if (!c.hidden) c.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  $("#b-limpiar").onclick = () => { if (confirm("¿Limpiar los datos de las curvas?")) { P.curvas.pis = E.proyectoVacio().curvas.pis; Object.assign(P.curvas, { pi_sel: "", prog_cota: null, usar_prog: false, usar_externa: false, externa: null }); syncFields(); syncDetalle(); recalc(); } };
+  $("#usar-rext").onclick = () => { const r = R.curva.radio_segun_externa; if (r === null) return; const i = piIdx(); if (i >= 0) { P.curvas.pis[i].radio = Math.round(r * 1000) / 1000; renderPi(); syncDetalle(); recalc(); } };
   $("#b-save").onclick = () => { descargar(new Blob([JSON.stringify(P, null, 2)], { type: "application/json" }), nombreBase() + ".json"); toast("Proyecto guardado"); };
   $("#b-open").onclick = () => $("#f-open").click();
   $("#f-open").onchange = (ev) => { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { try { cargar(JSON.parse(r.result)); toast("Proyecto abierto"); } catch (e) { toast("Archivo no válido"); } }; r.readAsText(f); ev.target.value = ""; };
@@ -805,8 +1120,18 @@ function init() {
   $("#b-pdf").onclick = reporte; $("#b-xlsx").onclick = exportarXlsx;
   let dp = null; window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); dp = e; $("#b-inst").hidden = false; });
   $("#b-inst").onclick = async () => { if (dp) { dp.prompt(); dp = null; $("#b-inst").hidden = true; } };
-  window.addEventListener("resize", () => { drawGraph(); drawPerfil(); }); window.addEventListener("orientationchange", () => setTimeout(() => { drawGraph(); drawPerfil(); }, 250));
+  window.addEventListener("resize", () => { drawGraph(); drawPerfil($("#perfil"), 210); }); window.addEventListener("orientationchange", () => setTimeout(() => { drawGraph(); drawPerfil($("#perfil"), 210); }, 250));
   if ("serviceWorker" in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+function migrar() {                                   // proyectos antiguos: pendiente, cota y progresivas sueltas pasan al tramo 1
+  const f0 = E.filasTramos(P)[0], t0 = P.plantillado.tramos[0];
+  ["ini", "cota", "fin", "h", "s"].forEach((k) => { if ((t0[k] === undefined || t0[k] === null || t0[k] === "") && f0[k] !== undefined && f0[k] !== null && f0[k] !== "") t0[k] = E.num(f0[k]); });
+}
+function cargarSilencioso(p) {
+  P = E.mezclar(E.proyectoVacio(), p);
+  if (!Array.isArray(P.curvas.pis) || !P.curvas.pis.length) P.curvas.pis = E.proyectoVacio().curvas.pis;
+  if (!Array.isArray(P.plantillado.tramos) || !P.plantillado.tramos.length) P.plantillado.tramos = [{}];
+  migrar();
 }
 document.addEventListener("DOMContentLoaded", init);
 })();
